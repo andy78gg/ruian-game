@@ -58,7 +58,10 @@ function buildArm(side, hideMat, boneMat) {
   shadeHide(foreGeo, 21 + side);
   fore.add(new THREE.Mesh(foreGeo, hideMat));
 
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.12), hideMat);
+  // 手掌也上色，否则顶点色材质读不到 color 属性会发黑
+  const handGeo = new THREE.BoxGeometry(0.09, 0.11, 0.12);
+  shadeHide(handGeo, 61 + side);
+  const hand = new THREE.Mesh(handGeo, hideMat);
   hand.position.set(0, -0.34, 0.02);
   fore.add(hand);
   // 三根爪子，指尖往外一点
@@ -88,7 +91,9 @@ function buildLeg(side, hideMat) {
   shadeHide(shin, 41 + side);
   knee.add(new THREE.Mesh(shin, hideMat));
 
-  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.24), hideMat);
+  const footGeo = new THREE.BoxGeometry(0.13, 0.07, 0.24);
+  shadeHide(footGeo, 71 + side);
+  const foot = new THREE.Mesh(footGeo, hideMat);
   foot.position.set(0, -0.345, 0.045);
   knee.add(foot);
   g.add(knee);
@@ -105,12 +110,16 @@ function buildHead(hideMat, boneMat, eyeMat) {
   shadeHide(skull, 51);
   g.add(new THREE.Mesh(skull, hideMat));
 
-  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 0.22), hideMat);
+  const jawGeo = new THREE.BoxGeometry(0.26, 0.1, 0.22);
+  shadeHide(jawGeo, 53);
+  const jaw = new THREE.Mesh(jawGeo, hideMat);
   jaw.position.set(0, -0.15, 0.07);
   jaw.rotation.x = 0.12;
   g.add(jaw);
 
-  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.06, 0.1), hideMat);
+  const browGeo = new THREE.BoxGeometry(0.31, 0.06, 0.1);
+  shadeHide(browGeo, 55);
+  const brow = new THREE.Mesh(browGeo, hideMat);
   brow.position.set(0, 0.07, 0.17);
   brow.rotation.x = 0.2;
   g.add(brow);
@@ -162,6 +171,7 @@ function buildMesh() {
   ], 9);
   shadeHide(torsoGeo, 3);
   torso.add(new THREE.Mesh(torsoGeo, hideMat));
+  torso.castShadow = true;
 
   // 背脊上一排骨刺
   for (let i = 0; i < 4; i++) {
@@ -174,7 +184,9 @@ function buildMesh() {
   root.add(torso);
 
   // 颈 + 头
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 6), hideMat);
+  const neckGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.18, 6);
+  shadeHide(neckGeo, 5);
+  const neck = new THREE.Mesh(neckGeo, hideMat);
   neck.position.set(0, 0.7, 0.02);
   neck.rotation.x = -0.12;
   root.add(neck);
