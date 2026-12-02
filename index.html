@@ -13,8 +13,19 @@
       }
     }
   </script>
+  <style>
+    /* 镜头暗角：边缘自然压暗，观感更接近真实镜头而不是纯 CG 平光 */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 50%, rgba(3, 6, 10, 0.44) 100%);
+    }
+  </style>
 </head>
 <body>
+  <div id="vignette"></div>
   <div id="hud">
     <div class="title">Ruian Game · 生存建造</div>
     <div class="tips">点击画面锁定鼠标 · WASD 移动 · Shift 疾跑（消耗体力）· 空格跳跃 · E 背包 · 鼠标控制视角</div>
@@ -74,6 +85,6 @@
     <div class="death-sub">正在重生…</div>
   </div>
 
-  <script type="module" src="js/main.js?v=28"></script>
+  <script type="module" src="js/main.js?v=29"></script>
 </body>
 </html>
