@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { noise3, paint } from './shape.js?v=27';
 
-// 扫描地形低洼处聚类成若干池塘，铺半透明水面；水面随时间轻微起伏与明暗脉动。
-// 不做复杂物理水体，仅静态洼地积水 + 视觉波纹，玩家可蹚水走过。
+// 扫描地形低洼处聚类成若干池塘，铺半透明水面。
+// 水面不再是单色圆盘：中心深、岸边浅，边缘再压一圈浪花，看上去像有深浅的水。
+// 仍是静态洼地积水 + 视觉波动，玩家可蹚水走过。
 export function buildWater(heightAt) {
   const group = new THREE.Group();
 
@@ -51,13 +53,42 @@ export function buildWater(heightAt) {
   // 3. 取面积最大的几个，计算中心 / 包围盒 / 水面高度
   pools.sort((a, b) => b.length - a.length);
 
+  const DEEP = new THREE.Color(0x24506a);
+  const MID = new THREE.Color(0x3d7d9e);
+  const SHALLOW = new THREE.Color(0x79bad0);
+
+  // 水面几何：带径向细分，顶点色才能做出由深到浅的过渡
+  function surfaceGeometry() {
+    const geo = new THREE.RingGeometry(0.02, 1, 48, 5);
+    geo.rotateX(-Math.PI / 2);
+    paint(geo, (c, x, y, z) => {
+      const r = Math.min(1, Math.hypot(x, z));
+      if (r < 0.55) {
+        c.copy(DEEP).lerp(MID, r / 0.55);
+      } else {
+        c.copy(MID).lerp(SHALLOW, (r - 0.55) / 0.45);
+      }
+      // 一点低频斑驳，避免整片水面像塑料
+      c.offsetHSL(0, 0, (noise3(x * 3.5, 0, z * 3.5, 31) - 0.5) * 0.05);
+    });
+    return geo;
+  }
+
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x3d7d9e,
+    vertexColors: true,
+    color: 0xffffff,
     transparent: true,
-    opacity: 0.72,
-    roughness: 0.18,
-    metalness: 0.05,
+    opacity: 0.78,
+    roughness: 0.16,
+    metalness: 0.08,
     side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const foamMat = new THREE.MeshBasicMaterial({
+    color: 0xd8ecf2,
+    transparent: true,
+    opacity: 0.22,
     depthWrite: false,
   });
 
@@ -78,16 +109,25 @@ export function buildWater(heightAt) {
     const rz = Math.max(2, (maxZ - minZ) / 2 + STEP * 0.5);
     const waterY = minH + FILL;
 
-    const geo = new THREE.CircleGeometry(1, 28);
-    geo.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, waterMat);
+    const mesh = new THREE.Mesh(surfaceGeometry(), waterMat);
     mesh.position.set(cx, waterY, cz);
     mesh.scale.set(rx, 1, rz);
     mesh.receiveShadow = true;
     mesh.renderOrder = 1;
     group.add(mesh);
 
-    surfaces.push({ mesh, cx, cz, rx, rz, baseY: waterY, phase: Math.random() * Math.PI * 2 });
+    // 岸边浪花：贴着水缘的一圈薄白，随时间轻微吐纳
+    const foam = new THREE.Mesh(new THREE.RingGeometry(0.93, 1.03, 48, 1).rotateX(-Math.PI / 2), foamMat);
+    foam.position.set(cx, waterY + 0.012, cz);
+    foam.scale.set(rx, 1, rz);
+    foam.renderOrder = 2;
+    group.add(foam);
+
+    surfaces.push({
+      mesh, foam, cx, cz, rx, rz, baseY: waterY,
+      phase: Math.random() * Math.PI * 2,
+      foamPhase: Math.random() * Math.PI * 2,
+    });
   }
 
   // 判断某点是否处于某片水面内（椭圆范围且地面低于水面）
@@ -103,9 +143,15 @@ export function buildWater(heightAt) {
   // 轻微起伏 + 明暗脉动，模拟水面波纹反光
   function update(time) {
     for (const s of surfaces) {
-      s.mesh.position.y = s.baseY + Math.sin(time * 1.3 + s.phase) * 0.015;
+      const bob = Math.sin(time * 1.3 + s.phase) * 0.015;
+      s.mesh.position.y = s.baseY + bob;
+      s.foam.position.y = s.baseY + bob + 0.012;
+      // 浪花呼吸：向外淡淡扩散一点再收回
+      const k = 1 + Math.sin(time * 0.9 + s.foamPhase) * 0.015;
+      s.foam.scale.set(s.rx * k, 1, s.rz * k);
     }
-    waterMat.opacity = 0.7 + Math.sin(time * 1.1) * 0.03;
+    foamMat.opacity = 0.2 + Math.sin(time * 1.6) * 0.04;
+    waterMat.opacity = 0.76 + Math.sin(time * 1.1) * 0.03;
   }
 
   return { group, update, isInWater };
