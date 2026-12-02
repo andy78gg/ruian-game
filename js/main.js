@@ -10,6 +10,7 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
+// v28：手持物（木纹柄/钢刃）与建造构件（顶点色木作）改写，单独升版号破缓存
 import { createHeld } from './held.js?v=28';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
