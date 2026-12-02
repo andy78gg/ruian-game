@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { noise3, paint } from './shape.js?v=27';
 
+// 木料与钢材走顶点色：木纹、刃口扇磨渐变烘进几何体，不依赖贴图；
+// 绳、皮肤、布、食物这类单色件仍用纯色材质，省顶点也省心。
 const MAT = {
-  wood: new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.88, metalness: 0 }),
-  woodDark: new THREE.MeshStandardMaterial({ color: 0x5d3a20, roughness: 0.94, metalness: 0 }),
+  wood: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }),
+  woodDark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 }),
   rope: new THREE.MeshStandardMaterial({ color: 0x6d5734, roughness: 0.98, metalness: 0 }),
   // 金属：没有环境贴图时金属度一高正面就发黑，降到 0.2 左右并补一点冷色自发光，
   // 才能读出"钢"的亮度而不是一片黑铁板
@@ -14,18 +17,77 @@ const MAT = {
     color: 0xe2e8f0, roughness: 0.27, metalness: 0.22,
     emissive: new THREE.Color(0x222932), emissiveIntensity: 0.5,
   }),
-  stone: new THREE.MeshStandardMaterial({ color: 0x8b8b86, roughness: 0.92, metalness: 0 }),
+  // 刃件专用：带顶点色，刃口那条亮边靠顶点色做出来
+  steel: new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.34, metalness: 0.2,
+    emissive: new THREE.Color(0x1b212a), emissiveIntensity: 0.6,
+  }),
+  stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }),
   food: new THREE.MeshStandardMaterial({ color: 0xe0a92f, roughness: 0.75, metalness: 0 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x4c8a3a, roughness: 1, metalness: 0 }),
   skin: new THREE.MeshStandardMaterial({ color: 0xc4885f, roughness: 0.72, metalness: 0 }),
   sleeve: new THREE.MeshStandardMaterial({ color: 0x54606f, roughness: 0.95, metalness: 0 }),
 };
 
+const HEX_WOOD = 0x8a5a33;
+const HEX_WOOD_DARK = 0x5d3a20;
+
 function mesh(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   return m;
+}
+
+// 木纹 / 石面斑驳：沿 axis 方向低频、截面高频，做出一束束顺纹的深浅；
+// ao>0 时把靠近握把的下端压暗，像被手摩过、也像嵌在缝里的阴影。
+function grain(m, hex, seed = 0, { axis = 'y', amount = 0.12, ao = 0.12, freq = 4.6 } = {}) {
+  const geo = m.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const base = new THREE.Color(hex);
+  paint(geo, (c, x, y, z) => {
+    let along;
+    let cross;
+    if (axis === 'x') { along = x * 1.2; cross = y * freq + z * freq; }
+    else if (axis === 'z') { along = z * 1.2; cross = x * freq + y * freq; }
+    else { along = y * 1.2; cross = x * freq + z * freq; }
+    const n = (noise3(along, cross, 0.7, seed) - 0.5)
+            + (noise3(along * 0.33, cross * 2.4, 2.1, seed + 23) - 0.5) * 0.55;
+    c.copy(base).offsetHSL(0, 0, n * amount * 2);
+    if (ao > 0) {
+      const t = THREE.MathUtils.clamp((y - bb.min.y) / Math.max(1e-6, bb.max.y - bb.min.y), 0, 1);
+      c.multiplyScalar(1 - ao * (1 - t) * 0.8);
+    }
+  });
+  return m;
+}
+
+// 刃口：离柄轴越远越亮（打磨过的锋线），靠近柄一侧留暗，钢件才有厚度
+function steelEdge(m, hex, seed = 0, { bright = 0.13 } = {}) {
+  const geo = m.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const rx = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) || 1;
+  const base = new THREE.Color(hex);
+  paint(geo, (c, x, y, z) => {
+    const n = noise3(x * 7, y * 7, z * 7, seed) - 0.5;
+    const k = THREE.MathUtils.clamp(Math.abs(x) / rx, 0, 1) ** 1.35;
+    c.copy(base).offsetHSL(0, 0, n * 0.045 + k * bright);
+  });
+  return m;
+}
+
+// 兜底：万一有件忘了单独上色，这里按材质补一层，避免顶点色材质读到空属性变黑块
+function ensurePainted(group) {
+  group.traverse((o) => {
+    if (!o.isMesh || o.geometry.getAttribute('color')) return;
+    if (o.material === MAT.wood) grain(o, HEX_WOOD, 7, { amount: 0.12 });
+    else if (o.material === MAT.woodDark) grain(o, HEX_WOOD_DARK, 8, { amount: 0.1 });
+    else if (o.material === MAT.steel) steelEdge(o, 0xc3ccd6, 9);
+    else if (o.material === MAT.stone) grain(o, 0x8b8b86, 10, { amount: 0.14, freq: 9, ao: 0.1 });
+  });
+  return group;
 }
 
 // 旋转成形：剖面 [半径, 高度] 绕 y 轴旋成，两端自动收口
@@ -113,9 +175,9 @@ function buildModel(type) {
     case 'pickaxe': {
       // 0.72m 木柄（握柄缠绳）+ 金属颈箍 + 新月镐头
       const len = 0.72;
-      const handle = mesh(handleGeometry(len), MAT.wood, 0, 0, 0);
+      const handle = grain(mesh(handleGeometry(len), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
       // 镐头坐在柄顶，内凹的下弧刚好咬住柄端，不像浮在杆子尖端；略微上仰让刃面吃到天光
-      const head = mesh(pickHeadGeometry(), MAT.metal, 0, len - 0.135, 0, -0.13, 0, 0);
+      const head = steelEdge(mesh(pickHeadGeometry(), MAT.steel, 0, len - 0.135, 0, -0.13, 0, 0), 0xc3ccd6, 12);
       const collar = mesh(
         lathe([[0.014, 0], [0.026, 0.01], [0.026, 0.042], [0.014, 0.052]], 10),
         MAT.metal,
@@ -123,25 +185,36 @@ function buildModel(type) {
         len - 0.3,
         0
       );
-      g.add(handle, head, collar);
+      // 镐眼两侧各一枚铁箍，柄不会从镐眼里滑出来
+      const bandA = wrapRing(0.0205, len - 0.175, MAT.metal, 0.005);
+      const bandB = wrapRing(0.0195, len - 0.095, MAT.metal, 0.005);
+      g.add(handle, head, collar, bandA, bandB);
       for (const y of [-0.055, 0.0, 0.055]) g.add(wrapRing(0.0275, y));
       break;
     }
     case 'axe': {
       const len = 0.7;
-      const handle = mesh(handleGeometry(len, 0.025, 0.022), MAT.wood, 0, 0, 0);
-      const head = mesh(axeHeadGeometry(), MAT.metal, 0, len - 0.075, 0);
-      const wedge = mesh(new THREE.BoxGeometry(0.05, 0.02, 0.032), MAT.woodDark, 0, len - 0.058, 0);
+      const handle = grain(mesh(handleGeometry(len, 0.025, 0.022), MAT.wood, 0, 0, 0), HEX_WOOD, 21, { amount: 0.14, ao: 0.16 });
+      const head = steelEdge(mesh(axeHeadGeometry(), MAT.steel, 0, len - 0.075, 0), 0xc3ccd6, 22);
+      // 斧眼里的木楔，把柄撑紧在斧身里
+      const wedge = grain(mesh(new THREE.BoxGeometry(0.05, 0.02, 0.032), MAT.woodDark, 0, len - 0.058, 0), HEX_WOOD_DARK, 23, { axis: 'x', amount: 0.1, ao: 0 });
+      // 两枚铆钉：细节很小，但近看能读出这是装配件而不是一体铸造
+      for (const z of [-0.02, 0.02]) {
+        g.add(mesh(new THREE.SphereGeometry(0.0075, 6, 5), MAT.metalBright, -0.022, len - 0.08, z));
+      }
       g.add(handle, head, wedge);
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
       break;
     }
     case 'steelAxe': {
       const len = 0.7;
-      const handle = mesh(handleGeometry(len, 0.025, 0.022), MAT.woodDark, 0, 0, 0);
-      const head = mesh(axeHeadGeometry(), MAT.metalBright, 0, len - 0.075, 0);
+      const handle = grain(mesh(handleGeometry(len, 0.025, 0.022), MAT.woodDark, 0, 0, 0), 0x6a4326, 31, { amount: 0.12, ao: 0.18 });
+      const head = steelEdge(mesh(axeHeadGeometry(), MAT.steel, 0, len - 0.075, 0), 0xd6dee8, 32, { bright: 0.16 });
       const wedge = mesh(new THREE.BoxGeometry(0.05, 0.02, 0.032), MAT.metal, 0, len - 0.058, 0);
       const guard = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.014, 10), MAT.metalBright, 0, len - 0.152, 0);
+      for (const z of [-0.02, 0.02]) {
+        g.add(mesh(new THREE.SphereGeometry(0.0075, 6, 5), MAT.metalBright, -0.022, len - 0.08, z));
+      }
       g.add(handle, head, wedge, guard);
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
       break;
@@ -149,26 +222,42 @@ function buildModel(type) {
     case 'spear': {
       // 细长木杆 + 石刃 + 两道绑绳 + 尾锥
       const len = 1.0;
-      const shaft = mesh(handleGeometry(len, 0.019, 0.015), MAT.wood, 0, 0, 0);
-      const head = mesh(spearHeadGeometry(), MAT.stone, 0, len - 0.2, 0);
+      const shaft = grain(mesh(handleGeometry(len, 0.019, 0.015), MAT.wood, 0, 0, 0), HEX_WOOD, 41, { amount: 0.15, ao: 0.1 });
+      const head = grain(mesh(spearHeadGeometry(), MAT.stone, 0, len - 0.2, 0), 0x8b8b86, 42, { amount: 0.18, freq: 11, ao: 0.05 });
       const barbL = mesh(new THREE.ConeGeometry(0.016, 0.07, 5), MAT.stone, -0.035, len - 0.16, 0, 0, 0, 0.9);
       const barbR = mesh(new THREE.ConeGeometry(0.016, 0.07, 5), MAT.stone, 0.035, len - 0.16, 0, 0, 0, -0.9);
-      const butt = mesh(new THREE.ConeGeometry(0.017, 0.05, 6), MAT.woodDark, 0, -0.1, 0, Math.PI, 0, 0);
+      const butt = grain(mesh(new THREE.ConeGeometry(0.017, 0.05, 6), MAT.woodDark, 0, -0.1, 0, Math.PI, 0, 0), HEX_WOOD_DARK, 43, { amount: 0.1, ao: 0 });
+      // 打制石刃留下的碎屑与缺口：三片小石片卡在刃根
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const chip = mesh(
+          new THREE.TetrahedronGeometry(0.013),
+          MAT.stone,
+          Math.cos(ang) * 0.022,
+          len - 0.24 + (i % 2) * 0.03,
+          Math.sin(ang) * 0.022,
+          ang, ang, ang
+        );
+        g.add(chip);
+      }
       g.add(shaft, head, barbL, barbR, butt);
       for (const y of [len - 0.212, len - 0.245]) g.add(wrapRing(0.0205, y));
       break;
     }
     case 'shield': {
       // 圆木板（边缘略厚）+ 包边 + 横竖木肋 + 中央铁脐 + 一圈铆钉
-      const board = mesh(
-        lathe([[0.225, -0.022], [0.235, -0.01], [0.235, 0.01], [0.225, 0.022]], 16),
-        MAT.wood,
-        0, 0, 0,
-        Math.PI / 2, 0, 0
+      const board = grain(
+        mesh(
+          lathe([[0.225, -0.022], [0.235, -0.01], [0.235, 0.01], [0.225, 0.022]], 18),
+          MAT.wood,
+          0, 0, 0,
+          Math.PI / 2, 0, 0
+        ),
+        HEX_WOOD, 51, { axis: 'x', amount: 0.1, ao: 0 }
       );
       const rim = mesh(new THREE.TorusGeometry(0.232, 0.014, 6, 30), MAT.metal, 0, 0, 0);
-      const ribV = mesh(new THREE.BoxGeometry(0.05, 0.42, 0.022), MAT.woodDark, 0, 0, 0.03);
-      const ribH = mesh(new THREE.BoxGeometry(0.42, 0.05, 0.022), MAT.woodDark, 0, 0, 0.03);
+      const ribV = grain(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.022), MAT.woodDark, 0, 0, 0.03), HEX_WOOD_DARK, 52, { axis: 'y', amount: 0.1, ao: 0 });
+      const ribH = grain(mesh(new THREE.BoxGeometry(0.42, 0.05, 0.022), MAT.woodDark, 0, 0, 0.03), HEX_WOOD_DARK, 53, { axis: 'x', amount: 0.1, ao: 0 });
       const boss = mesh(new THREE.SphereGeometry(0.06, 14, 10), MAT.metal, 0, 0, 0.036);
       boss.scale.z = 0.45;
       g.add(board, rim, ribV, ribH, boss);
@@ -204,21 +293,22 @@ function buildModel(type) {
       break;
     }
     case 'torch': {
-      // 短木柄 + 缠布头 + 自发光火焰，配合 Bloom 会有光晕
-      const stick = mesh(handleGeometry(0.34, 0.019, 0.016), MAT.wood, 0, 0, 0);
+      // 短木柄 + 缠布头 + 烧黑的炭头 + 自发光火焰，配合 Bloom 会有光晕
+      const stick = grain(mesh(handleGeometry(0.34, 0.019, 0.016), MAT.wood, 0, 0, 0), HEX_WOOD, 61, { amount: 0.14, ao: 0.2 });
       const wrap = mesh(new THREE.CylinderGeometry(0.026, 0.021, 0.06, 8), MAT.rope, 0, 0.27, 0);
+      const charred = grain(mesh(new THREE.ConeGeometry(0.021, 0.05, 7), MAT.woodDark, 0, 0.302, 0), 0x2e2015, 62, { amount: 0.2, ao: 0 });
       const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
       const flame = mesh(new THREE.ConeGeometry(0.028, 0.08, 7), flameMat, 0, 0.335, 0);
       const core = mesh(new THREE.SphereGeometry(0.017, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }), 0, 0.3, 0);
-      g.add(stick, wrap, flame, core);
+      g.add(stick, wrap, charred, flame, core);
       break;
     }
     default: {
-      g.add(mesh(handleGeometry(0.42, 0.02, 0.017), MAT.wood, 0, 0, 0));
+      g.add(grain(mesh(handleGeometry(0.42, 0.02, 0.017), MAT.wood, 0, 0, 0), HEX_WOOD, 71, { amount: 0.13, ao: 0.15 }));
     }
   }
 
-  return g;
+  return ensurePainted(g);
 }
 
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
@@ -290,6 +380,7 @@ export function createHeld(camera) {
   let idleTime = 0;      // 待机呼吸累积时间
   let walkPhase = 0;     // 步伐相位
   let moveBlend = 0;      // 静止↔移动平滑过渡 0..1
+  let reach = 1;           // 换手评估用
 
   function setItem(item) {
     if (current) { grip.remove(current); current = null; }
