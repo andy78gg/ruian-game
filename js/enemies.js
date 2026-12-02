@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { noise3, jitterRadial, paint } from './shape.js?v=27';
 
+// 旧纯色作为参考色，现在整体走顶点色：背脊偏亮、腹部偏暗、表面带斑驳
 const BODY_COLOR = 0x3c4238;
 const HEAD_COLOR = 0x4a5145;
-const EYE_COLOR = 0xff3020;
+// 受击闪红改为给材质乘一层色，顶点色不会被冲掉
+const TINT_NORMAL = 0xffffff;
+const TINT_HIT = 0xff5a4a;
 
 const CHASE_RANGE = 16;      // 进入追击的距离
 const ATTACK_RANGE = 1.4;    // 近身攻击距离
@@ -21,6 +25,192 @@ const STRUCTURE_RANGE = 1.3; // 敌人可拆墙/门的距离
 const STRUCTURE_DAMAGE = 1;  // 每次拆构件的耐久伤害
 // 武器伤害区分：斧 / 长矛 / 石矛 两下破甲，其余一下
 const DAMAGE_BY_TOOL = { axe: 2, spear: 2, stoneSpear: 2, pickaxe: 1, sword: 3, steelAxe: 3, steelPick: 2 };
+
+// 兽皮上色：腹部压暗、背部提亮，再叠两层噪声做斑纹
+function shadeHide(geo, seed) {
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const back = new THREE.Color(0x4b5442);
+  const belly = new THREE.Color(0x252a22);
+  return paint(geo, (c, x, y, z) => {
+    const t = THREE.MathUtils.clamp((y - bb.min.y) / Math.max(1e-6, bb.max.y - bb.min.y), 0, 1);
+    c.copy(belly).lerp(back, 0.15 + t * 0.85);
+    const n = noise3(x * 3.2, y * 3.2, z * 3.2, seed) - 0.5;
+    c.offsetHSL(0, 0, n * 0.15);
+    // 深色斑纹：低频一块块地压暗
+    if (noise3(x * 9, y * 2.6, z * 9, seed + 7) > 0.6) c.offsetHSL(0, 0, -0.055);
+  });
+}
+
+// 手臂：上臂 + 稍微前屈的小臂 + 手掌与爪子，整体挂在肩关节上
+function buildArm(side, hideMat, boneMat) {
+  const g = new THREE.Group();
+  const upper = new THREE.CylinderGeometry(0.088, 0.075, 0.3, 6, 2);
+  upper.translate(0, -0.15, 0);
+  shadeHide(upper, 11 + side);
+  g.add(new THREE.Mesh(upper, hideMat));
+
+  const fore = new THREE.Group();
+  fore.position.set(0, -0.3, 0);
+  fore.rotation.x = -0.45;
+  const foreGeo = new THREE.CylinderGeometry(0.07, 0.055, 0.3, 6, 2);
+  foreGeo.translate(0, -0.15, 0);
+  shadeHide(foreGeo, 21 + side);
+  fore.add(new THREE.Mesh(foreGeo, hideMat));
+
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.12), hideMat);
+  hand.position.set(0, -0.34, 0.02);
+  fore.add(hand);
+  // 三根爪子，指尖往外一点
+  for (let i = -1; i <= 1; i++) {
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.075, 5), boneMat);
+    claw.position.set(i * 0.028, -0.4, 0.05);
+    claw.rotation.x = 0.35;
+    fore.add(claw);
+  }
+  g.add(fore);
+  return g;
+}
+
+// 腿：大腿 + 小腿 + 脚掌，挂在髋关节上；走路只转髋，膝盖保持微屈
+function buildLeg(side, hideMat) {
+  const g = new THREE.Group();
+  const thigh = new THREE.CylinderGeometry(0.11, 0.09, 0.36, 6, 2);
+  thigh.translate(0, -0.18, 0);
+  shadeHide(thigh, 31 + side);
+  g.add(new THREE.Mesh(thigh, hideMat));
+
+  const knee = new THREE.Group();
+  knee.position.set(0, -0.36, 0);
+  knee.rotation.x = 0.18;
+  const shin = new THREE.CylinderGeometry(0.075, 0.06, 0.34, 6, 2);
+  shin.translate(0, -0.17, 0);
+  shadeHide(shin, 41 + side);
+  knee.add(new THREE.Mesh(shin, hideMat));
+
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.24), hideMat);
+  foot.position.set(0, -0.345, 0.045);
+  knee.add(foot);
+  g.add(knee);
+  return g;
+}
+
+// 头部：压扁的颅骨 + 下颌 + 眉骨 + 双角 + 发红双眼
+function buildHead(hideMat, boneMat, eyeMat) {
+  const g = new THREE.Group();
+
+  const skull = new THREE.IcosahedronGeometry(0.24, 1);
+  jitterRadial(skull, 0.18, 51, { vertical: 0.03 });
+  skull.scale(1.05, 0.92, 1.12);
+  shadeHide(skull, 51);
+  g.add(new THREE.Mesh(skull, hideMat));
+
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 0.22), hideMat);
+  jaw.position.set(0, -0.15, 0.07);
+  jaw.rotation.x = 0.12;
+  g.add(jaw);
+
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.06, 0.1), hideMat);
+  brow.position.set(0, 0.07, 0.17);
+  brow.rotation.x = 0.2;
+  g.add(brow);
+
+  // 双角：向后上方撇开，剪影上一眼能认出不是木头人
+  for (const side of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.2, 5), boneMat);
+    horn.position.set(side * 0.14, 0.18, -0.02);
+    horn.rotation.set(-0.45, 0, side * 0.55);
+    g.add(horn);
+    // 牙：下颌两侧露两枚
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 4), boneMat);
+    tooth.position.set(side * 0.09, -0.11, 0.16);
+    tooth.rotation.x = Math.PI;
+    g.add(tooth);
+  }
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
+    eye.position.set(side * 0.1, 0.0, 0.19);
+    g.add(eye);
+  }
+  return g;
+}
+
+// 敌人模型：驼背躯干 + 四肢 + 带角头颅，四肢挂在各自关节上供行走动画驱动
+function buildMesh() {
+  const hideMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, color: TINT_NORMAL, roughness: 0.92, metalness: 0, flatShading: true,
+  });
+  const boneMat = new THREE.MeshStandardMaterial({
+    color: 0x9a927f, roughness: 0.82, metalness: 0, flatShading: true,
+  });
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: 0x220000, emissive: 0xff2010, emissiveIntensity: 2.0, roughness: 0.5,
+  });
+
+  const root = new THREE.Group();
+
+  // 躯干：收腰、上背宽的驼背轮廓，整体前倾
+  const torso = new THREE.Group();
+  torso.position.y = 0.72;
+  torso.rotation.x = 0.14;
+  const torsoGeo = new THREE.LatheGeometry([
+    new THREE.Vector2(0.001, 0), new THREE.Vector2(0.23, 0.02),
+    new THREE.Vector2(0.26, 0.16), new THREE.Vector2(0.30, 0.32),
+    new THREE.Vector2(0.33, 0.46), new THREE.Vector2(0.30, 0.56),
+    new THREE.Vector2(0.001, 0.64),
+  ], 9);
+  shadeHide(torsoGeo, 3);
+  torso.add(new THREE.Mesh(torsoGeo, hideMat));
+
+  // 背脊上一排骨刺
+  for (let i = 0; i < 4; i++) {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.11, 4), boneMat);
+    spike.position.set(0, 0.2 + i * 0.11, -0.24 + i * 0.05);
+    spike.rotation.x = -0.35;
+    torso.add(spike);
+  }
+
+  root.add(torso);
+
+  // 颈 + 头
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 6), hideMat);
+  neck.position.set(0, 0.7, 0.02);
+  neck.rotation.x = -0.12;
+  root.add(neck);
+
+  const head = buildHead(hideMat, boneMat, eyeMat);
+  head.position.set(0, 0.82, 0.04);
+  head.rotation.x = 0.12;
+  root.add(head);
+
+  // 肩关节：手臂自然垂在身侧略外张
+  const armL = buildArm(-1, hideMat, boneMat);
+  armL.position.set(-0.33, 0.62, 0);
+  armL.rotation.z = -0.12;
+  const armR = buildArm(1, hideMat, boneMat);
+  armR.position.set(0.33, 0.62, 0);
+  armR.rotation.z = 0.12;
+  root.add(armL, armR);
+
+  // 髋关节：两腿分站，微微外八
+  const legL = buildLeg(-1, hideMat);
+  legL.position.set(-0.16, 0.74, 0);
+  legL.rotation.z = -0.06;
+  const legR = buildLeg(1, hideMat);
+  legR.position.set(0.16, 0.74, 0);
+  legR.rotation.z = 0.06;
+  root.add(legL, legR);
+
+  root.traverse((o) => {
+    if (o.isMesh && o.material !== eyeMat) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+
+  return { group: root, parts: { torso, head, armL, armR, legL, legR }, mats: { body: hideMat, head: hideMat } };
+}
 
 // 敌人 AI：黄昏/夜晚追击玩家并近身攻击，白天缓慢游荡；左键可击打，击败掉落资源。
 export function createEnemies({
@@ -47,56 +237,6 @@ export function createEnemies({
   const center = new THREE.Vector2(0, 0);
   const hitPt = new THREE.Vector3();
 
-  function buildMesh() {
-    const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: BODY_COLOR,
-      roughness: 0.9,
-      flatShading: false,
-    });
-    const headMat = new THREE.MeshStandardMaterial({
-      color: HEAD_COLOR,
-      roughness: 0.9,
-      flatShading: false,
-    });
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: 0x220000,
-      emissive: 0xff2010,
-      emissiveIntensity: 2.0,
-      roughness: 0.5,
-    });
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.0, 6), bodyMat);
-    body.position.y = 0.5;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    g.add(body);
-
-    const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), headMat);
-    head.position.y = 1.18;
-    head.castShadow = true;
-    head.receiveShadow = true;
-    g.add(head);
-
-    // 发红的双眼，夜间也能看清
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
-      eye.position.set(0.11 * side, 1.2, 0.26);
-      g.add(eye);
-    }
-
-    // 双臂垂在两侧
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.7, 5), bodyMat);
-      arm.position.set(0.42 * side, 0.65, 0);
-      arm.rotation.z = -0.2 * side;
-      arm.castShadow = true;
-      arm.receiveShadow = true;
-      g.add(arm);
-    }
-    return { group: g, bodyMat, headMat };
-  }
-
   function spawnPosition() {
     for (let i = 0; i < 20; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -109,13 +249,14 @@ export function createEnemies({
   }
 
   function spawnEnemy() {
-    const { group: mesh, bodyMat, headMat } = buildMesh();
+    const { group: mesh, parts, mats } = buildMesh();
     const p = spawnPosition();
     mesh.position.set(p.x, heightAt(p.x, p.z), p.z);
     group.add(mesh);
     return {
       mesh,
-      mats: { body: bodyMat, head: headMat },
+      parts,
+      mats,
       x: p.x,
       z: p.z,
       hp: ENEMY_HP,
@@ -128,6 +269,10 @@ export function createEnemies({
       dieTimer: 0,
       wanderAngle: Math.random() * Math.PI * 2,
       wanderTimer: 0,
+      walkPhase: Math.random() * Math.PI * 2,
+      moveAmt: 0,
+      attackAnim: 0,
+      lean: 0,
     };
   }
 
@@ -146,14 +291,42 @@ export function createEnemies({
       corpse.dieTimer = 0;
       corpse.attackCd = 0;
       corpse.flash = 0;
-      corpse.mats.body.color.setHex(BODY_COLOR);
-      corpse.mats.head.color.setHex(HEAD_COLOR);
+      corpse.mats.body.color.setHex(TINT_NORMAL);
+      corpse.mats.head.color.setHex(TINT_NORMAL);
       corpse.mesh.rotation.set(0, 0, 0);
       if (!corpse.mesh.parent) group.add(corpse.mesh);
       corpse.mesh.position.set(corpse.x, heightAt(corpse.x, corpse.z), corpse.z);
     } else if (enemies.length < WAVE_TARGET) {
       enemies.push(spawnEnemy());
     }
+  }
+
+  // 走动动画：两腿交替、手臂反向摆、躯干与头轻微起伏；攻击时双臂抡起
+  function animateBody(e, speedAmt, dt) {
+    const p = e.parts;
+    e.moveAmt += (Math.min(1, speedAmt) - e.moveAmt) * Math.min(1, dt * 8);
+    e.walkPhase += dt * speedAmt * 6.4;
+    e.attackAnim = Math.max(0, e.attackAnim - dt * 3.2);
+
+    const amp = e.moveAmt;
+    const s1 = Math.sin(e.walkPhase);
+    const swing = Math.sin((1 - e.attackAnim) * Math.PI) * (e.attackAnim > 0 ? 1 : 0);
+
+    p.legL.rotation.x = s1 * 0.62 * amp;
+    p.legR.rotation.x = -s1 * 0.62 * amp;
+    // 手臂：走路时反向摆，攻击时向前抡
+    p.armL.rotation.x = -s1 * 0.4 * amp - swing * 1.5;
+    p.armR.rotation.x = s1 * 0.4 * amp - swing * 1.5;
+    p.armL.rotation.z = -0.12 - swing * 0.2;
+    p.armR.rotation.z = 0.12 + swing * 0.2;
+
+    // 躯干：步子上下起伏 + 追击时前倾
+    p.torso.position.y = 0.72 + Math.abs(Math.cos(e.walkPhase)) * 0.022 * amp - swing * 0.04;
+    p.torso.rotation.x = 0.14 + 0.2 * amp + swing * 0.25;
+    p.head.rotation.x = 0.12 + Math.sin(e.walkPhase * 2) * 0.05 * amp - swing * 0.15;
+
+    // 脚步落地时留一点身体侧倾
+    e.mesh.rotation.z = s1 * 0.045 * amp;
   }
 
   // 避障：树 / 岩石圆形推挤，墙板 AABB 推挤
@@ -219,7 +392,7 @@ export function createEnemies({
     e.dying = true;
     e.dieTimer = 0;
     const p = e.mesh.position.clone();
-    p.y += 0.8;
+    p.y += 0.9;
     particles.burst(p, { color: 0xb02a2a, count: 14, size: 0.05, speed: 2.0, gravity: 8, life: 0.6 });
     inventory.add('wood', 1);
     inventory.add('stone', 1);
@@ -270,13 +443,14 @@ export function createEnemies({
       if (e.flash > 0) {
         e.flash -= dt;
         const on = e.flash > 0;
-        e.mats.body.color.setHex(on ? 0x8a2a2a : BODY_COLOR);
-        e.mats.head.color.setHex(on ? 0x9a3a3a : HEAD_COLOR);
+        e.mats.body.color.setHex(on ? TINT_HIT : TINT_NORMAL);
+        e.mats.head.color.setHex(on ? TINT_HIT : TINT_NORMAL);
       }
 
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
+      let speedAmt = 0;
 
       if (hostile && dist < CHASE_RANGE) {
         // 追击玩家
@@ -289,6 +463,7 @@ export function createEnemies({
           // 近身攻击玩家
           if (e.attackCd <= 0) {
             e.attackCd = ATTACK_COOLDOWN;
+            e.attackAnim = 1;
             survival.damage(ATTACK_DAMAGE);
             onTip('被敌人攻击！');
           }
@@ -298,11 +473,13 @@ export function createEnemies({
           if (blocked) {
             if (e.attackCd <= 0) {
               e.attackCd = ATTACK_COOLDOWN;
+              e.attackAnim = 1;
               building.damageNearby(e.x, e.z, STRUCTURE_RANGE, STRUCTURE_DAMAGE);
             }
           } else {
             e.x += dirX * CHASE_SPEED * dt;
             e.z += dirZ * CHASE_SPEED * dt;
+            speedAmt = 1;
           }
         }
       } else {
@@ -316,12 +493,14 @@ export function createEnemies({
         e.z += Math.cos(e.wanderAngle) * WANDER_SPEED * dt;
         e.mesh.rotation.y = e.wanderAngle;
         e.attackCd = Math.max(0, e.attackCd - dt);
+        speedAmt = 0.25;
       }
 
       e.x = THREE.MathUtils.clamp(e.x, -52, 52);
       e.z = THREE.MathUtils.clamp(e.z, -52, 52);
       resolveObstacles(e);
       e.mesh.position.set(e.x, heightAt(e.x, e.z), e.z);
+      animateBody(e, speedAmt, dt);
       checkTraps(e, dt);
     }
 
@@ -351,7 +530,7 @@ export function createEnemies({
       e.hp -= dmg;
       e.flash = FLASH_TIME;
       const p = e.mesh.position.clone();
-      p.y += 0.8;
+      p.y += 0.9;
       particles.burst(p, { color: 0xb02a2a, count: 6, size: 0.04, speed: 1.6, gravity: 8, life: 0.45 });
       // 受击后退半步（沿敌人→玩家反方向）
       const kx = e.x - player.x;
@@ -383,8 +562,10 @@ export function createEnemies({
       e.trapCd = 0;
       e.dying = false;
       e.dieTimer = 0;
-      e.mats.body.color.setHex(BODY_COLOR);
-      e.mats.head.color.setHex(HEAD_COLOR);
+      e.attackAnim = 0;
+      e.moveAmt = 0;
+      e.mats.body.color.setHex(TINT_NORMAL);
+      e.mats.head.color.setHex(TINT_NORMAL);
       e.mesh.rotation.set(0, 0, 0);
       if (!e.mesh.parent) group.add(e.mesh);
       e.mesh.position.set(e.x, heightAt(e.x, e.z), e.z);
