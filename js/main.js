@@ -11,8 +11,8 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v32：镐头换成直杆双尖刃，柄穿过镐眼；角度沿用上一版（尖朝前后）
-import { createHeld } from './held.js?v=32';
+// v33：镐头拉长 + 挥砍四段动画
+import { createHeld } from './held.js?v=33';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
 // v29：敌人换成有四肢的兽形模型，水面加深度分层与岸边浪花
@@ -26,16 +26,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ---------- 场景 / 相机 ----------
-// 眼高取成年真人 1.68m；配 72° 视野，接近人眼自然视角。
 const EYE_HEIGHT = 1.68;
 const scene = new THREE.Scene();
-// 雾的近远值配合地形尺度：近处清晰，远处山体自然淡入天色而不是硬切。
 scene.fog = new THREE.Fog(0x9fc8e8, 26, 155);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 600);
 
-// 渲染像素比：以真实设备像素比为基准，最高 2 倍、最低 0.85 倍。
-// 此前写死“至少 2 倍、最多 3 倍”，1080p 屏上相当于照 4K~6K 像景，
-// 再加上 Bloom 与阴影，这是卡顿的主因；现在改成起始柔和、运行中自动调节。
+// 渲染像素比：以真实设备像素比为基准，最高 2 倍、最低 0.85 倍，运行中自动调节。
 const PR_CAP = 2;
 const PR_FLOOR = 0.85;
 let PR = Math.min(Math.max(devicePixelRatio, 1.25), PR_CAP);
@@ -48,22 +44,22 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
-scene.add(camera); // 相机加入场景图，手持物才能作为子节点渲染
+scene.add(camera);
 
-// ---------- 后处理：Bloom 辉光（仅高亮自发光体，如火苗/红眼） ----------
+// ---------- 后处理：Bloom 辉光 ----------
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(innerWidth, innerHeight),
-  0.55, // strength 辉光强度
-  0.4,  // radius 扩散半径
-  0.85  // threshold 亮度阈值，低于此值不泛光
+  0.55,
+  0.4,
+  0.85
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 composer.setPixelRatio(PR);
 
-// 统一改分辨率：主渲染器与后处理管线必须同步，否则会一边降一边拍原尺寸
+// 统一改分辨率：主渲染器与后处理管线必须同步
 function applyPixelRatio(p) {
   PR = THREE.MathUtils.clamp(p, PR_FLOOR, PR_CAP);
   renderer.setPixelRatio(PR);
@@ -82,7 +78,7 @@ scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
 sun.position.set(30, 45, 20);
 sun.castShadow = true;
-// 阴影贴图 4096 → 2048：阴影像素少 4 倍，软阴影本来就靠 PCF 模糊，肉眼看不出差别
+// 阴影贴图 2048：比 4096 少 4 倍像素，软阴影靠 PCF 模糊，肉眼差别很小
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -40;
 sun.shadow.camera.right = 40;
@@ -117,7 +113,7 @@ scene.add(water.group);
 const flowers = buildFlowers(heightAt);
 scene.add(flowers);
 
-// 草木、花、石头这类小件不进阴影贴图：影子几乎看不见，却要多画一遍几何与上千次 draw call
+// 草木、花、石头这类小件不进阴影贴图，省掉上千次 draw call
 for (const grp of [grass.group, flowers, scatter, water.group, berries.group]) {
   grp.traverse((o) => {
     if (o.isMesh) o.castShadow = false;
@@ -197,7 +193,6 @@ function updateHUD() {
   el.health.style.width = `${survival.state.health}%`;
   el.food.style.width = `${survival.state.food}%`;
   el.stamina.style.width = `${survival.state.stamina}%`;
-  // 体力见底时血条旁闪一下，提示跑不动了
   el.stamina.style.opacity = survival.state.stamina < 15 ? (0.55 + Math.sin(elapsed * 14) * 0.35).toFixed(2) : '1';
 
   const hint = document.getElementById('build-hint');
@@ -221,7 +216,6 @@ const player = {
   vy: 0,
   onGround: true,
 };
-// 水平速度（带惯性），与垂直速度 vy 分开管理
 const vel = { x: 0, z: 0 };
 camera.position.set(0, player.y + EYE_HEIGHT, 0);
 
@@ -246,11 +240,10 @@ let dead = false;
 let deathTimer = 0;
 const deathScreen = document.getElementById('death-screen');
 
-// ---------- 实体碰撞：树 / 岩石圆形推挤，墙板 AABB 推挤 ----------
+// ---------- 实体碰撞 ----------
 const PLAYER_RADIUS = 0.35;
 
 function resolveCollisions() {
-  // 树木
   for (const t of trees.trees) {
     if (!t.alive) continue;
     const dx = player.x - t.x;
@@ -263,7 +256,6 @@ function resolveCollisions() {
     }
   }
 
-  // 岩石
   for (const r of rocks.rocks) {
     if (!r.alive) continue;
     const dx = player.x - r.x;
@@ -276,7 +268,6 @@ function resolveCollisions() {
     }
   }
 
-  // 墙体 / 门 / 栅栏等实体构件 AABB 阻挡
   for (const c of building.getColliders()) {
     const [w, , th] = c.size;
     const rotated = Math.abs(Math.sin(c.rot)) > 0.5;
@@ -295,7 +286,6 @@ function resolveCollisions() {
       player.x = c.x + cx + (px / d) * PLAYER_RADIUS;
       player.z = c.z + cz + (pz / d) * PLAYER_RADIUS;
     } else {
-      // 圆心落入盒内：沿穿透最浅的轴推出
       const pushLeft = dx + hw;
       const pushRight = hw - dx;
       const pushDown = dz + hd;
@@ -332,7 +322,6 @@ addEventListener('keydown', (e) => {
     inventory.toggle();
     return;
   }
-  // 背包打开时屏蔽移动、切槽、建造、进食等其余按键
   if (inventory.isOpen) return;
   keys[e.code] = true;
   if (e.code === 'Space') e.preventDefault();
@@ -382,15 +371,12 @@ const clock = new THREE.Clock();
 let elapsed = 0;
 let splashTimer = 0;
 let stepDist = 0;
-// 镜头状态：步频相位 / 晃动幅度 / 落地缓冲 / 呼吸计时
 let bobPhase = 0;
 let bobAmp = 0;
 let landDip = 0;
 let breathTimer = 0;
 
 // ---------- 自适应画质：按实际帧耗自动升降分辨率 ----------
-// 单帧 > 28ms（低于 ~36fps）降一档；< 12.5ms（~80fps）试一档回升。
-// 升档后又掉帧，这个循环会自己退回，不会越调越卡。
 let frameAcc = 0;
 let frameCnt = 0;
 let qualityCool = 0;
@@ -410,7 +396,6 @@ function adaptQuality(rawDt) {
       applyPixelRatio(PR - 0.25);
       qualityCool = 1.2;
     } else if (!shadowStepped) {
-      // 分辨率已到底：再把阴影贴图降一级（一次性），阴影是第二个大头
       shadowStepped = true;
       sun.shadow.mapSize.set(1024, 1024);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -434,7 +419,6 @@ function animate() {
   const phaseKey = dayNight.getPhase().key;
   audio.setNight(phaseKey === 'night' || phaseKey === 'dusk');
 
-  // 太阳光与阴影相机跟着玩家走：走出原点那片区域后不再丢影子
   sunDirWorld.copy(dayNight.getSunDir()).multiplyScalar(58);
   sun.position.set(player.x + sunDirWorld.x, Math.max(6, sunDirWorld.y), player.z + sunDirWorld.z);
   sun.target.position.set(player.x, 0, player.z);
@@ -453,7 +437,6 @@ function animate() {
   if (!dead) {
   const invOpen = inventory.isOpen;
   const inWater = water.isInWater(player.x, player.z);
-  // 体力见底时跑不动，只能走
   const canSprint = survival.state.stamina > 1;
   running = !invOpen && (keys['ShiftLeft'] || keys['ShiftRight']) && canSprint;
   const speed = (running ? 9 : 5) * (inWater ? 0.6 : 1);
@@ -471,7 +454,6 @@ function animate() {
   const hasInput = move.lengthSq() > 0;
   if (hasInput) move.normalize();
 
-  // 速度惯性：向目标速度指数逼近，起步比刹车慢，走动不再像无质量瞬移
   const smoothing = 1 - Math.exp(-(hasInput ? 9 : 13) * dt);
   vel.x += (move.x * speed - vel.x) * smoothing;
   vel.z += (move.z * speed - vel.z) * smoothing;
@@ -484,7 +466,6 @@ function animate() {
     player.x = THREE.MathUtils.clamp(player.x, -55, 55);
     player.z = THREE.MathUtils.clamp(player.z, -55, 55);
 
-    // 蹚水时脚边间歇溅起水花
     if (inWater) {
       splashTimer -= dt;
       if (splashTimer <= 0) {
@@ -497,7 +478,6 @@ function animate() {
       splashTimer = 0;
     }
 
-    // 地面脚步：按实际移动速度和步距累计触发，奔跑步幅更大
     if (player.onGround) {
       stepDist += velLen * dt;
       const stride = running ? 2.6 : 1.8;
@@ -512,7 +492,6 @@ function animate() {
 
   resolveCollisions();
 
-  // 跳跃与重力：起跳要花一点体力，落地按下落速度产生下沉缓冲
   if (keys['Space'] && player.onGround) {
     player.vy = JUMP_SPEED;
     player.onGround = false;
@@ -533,10 +512,8 @@ function animate() {
   }
   }
 
-  // 生存数值：疾跑消耗体力，停下后延迟回复；空腹时几乎回不了体力
   survival.update(dt, { sprinting: running && moving });
 
-  // 死亡检测与重生计时
   if (survival.state.health <= 0 && !dead) {
     dead = true;
     deathTimer = 0;
@@ -550,15 +527,12 @@ function animate() {
 
   held.update(dt, moving, running);
 
-  // 体力见底时粗重呼吸，越低越频繁
   breathTimer -= dt;
   if (survival.state.stamina < 30 && breathTimer <= 0) {
     breathTimer = 1.0 + survival.state.stamina * 0.012;
     audio.play('breath');
   }
 
-  // 镜头晃动：走动按步频起伏（垂直双频 + 横向单频），静止时转为缓慢呼吸起伏；
-  // 疾跑视野外扩制造速度感，落地时先下沉再回弹。
   if (moving && !dead) bobPhase += dt * (running ? 11.5 : 7.6);
   const bobTarget = moving && !dead ? (running ? 0.058 : 0.034) : 0;
   bobAmp += (bobTarget - bobAmp) * Math.min(1, dt * 7);
