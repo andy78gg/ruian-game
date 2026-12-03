@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildTerrain } from './terrain.js?v=27';
-// v30：树干下延入土 + 板根，手持工具握持与镐头重做
+// v30：树干下延入土 + 板根
 import { buildTrees, buildGrass } from './trees.js?v=30';
 import { buildRocks } from './rocks.js?v=27';
 import { buildBerries } from './berries.js?v=27';
@@ -11,11 +11,11 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v28：手持物（木纹柄/钢刃）与建造构件（顶点色木作）改写，单独升版号破缓存
-import { createHeld } from './held.js?v=30';
+// v31：镐头换成直杆双尖刃，柄穿过镐眼
+import { createHeld } from './held.js?v=31';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
-// v29：敌人换成有四肢的兽形模型（行走/攻击动画），水面加深度分层与岸边浪花
+// v29：敌人换成有四肢的兽形模型，水面加深度分层与岸边浪花
 import { createBuilding } from './building.js?v=28';
 import { createEnemies } from './enemies.js?v=29';
 import { createParticles } from './particles.js?v=27';
@@ -33,8 +33,12 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x9fc8e8, 26, 155);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 600);
 
-// 渲染像素比：普通屏也至少按 2x 渲染保证锐利，高分屏用原生倍率，上限 3
-const PR = Math.min(Math.max(devicePixelRatio, 2), 3);
+// 渲染像素比：以真实设备像素比为基准，最高 2 倍、最低 0.85 倍。
+// 此前写死“至少 2 倍、最多 3 倍”，1080p 屏上相当于照 4K~6K 像景，
+// 再加上 Bloom 与阴影，这是卡顿的主因；现在改成起始柔和、运行中自动调节。
+const PR_CAP = 2;
+const PR_FLOOR = 0.85;
+let PR = Math.min(Math.max(devicePixelRatio, 1.25), PR_CAP);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(PR);
@@ -59,6 +63,15 @@ composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 composer.setPixelRatio(PR);
 
+// 统一改分辨率：主渲染器与后处理管线必须同步，否则会一边降一边拍原尺寸
+function applyPixelRatio(p) {
+  PR = THREE.MathUtils.clamp(p, PR_FLOOR, PR_CAP);
+  renderer.setPixelRatio(PR);
+  composer.setPixelRatio(PR);
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+}
+
 // ---------- 光照 ----------
 const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x5a6b45, 0.85);
 scene.add(hemi);
@@ -69,11 +82,12 @@ scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
 sun.position.set(30, 45, 20);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.camera.left = -50;
-sun.shadow.camera.right = 50;
-sun.shadow.camera.top = 50;
-sun.shadow.camera.bottom = -50;
+// 阴影贴图 4096 → 2048：阴影像素少 4 倍，软阴影本来就靠 PCF 模糊，肉眼看不出差别
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40;
+sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;
+sun.shadow.camera.bottom = -40;
 sun.shadow.camera.far = 120;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -95,11 +109,21 @@ scene.add(rocks.group);
 scene.add(berries.group);
 const grass = buildGrass(heightAt, 900);
 scene.add(grass.group);
-scene.add(buildScatter(heightAt));
+const scatter = buildScatter(heightAt);
+scene.add(scatter);
 scene.add(buildMountains(heightAt));
 const water = buildWater(heightAt);
 scene.add(water.group);
-scene.add(buildFlowers(heightAt));
+const flowers = buildFlowers(heightAt);
+scene.add(flowers);
+
+// 草木、花、石头这类小件不进阴影贴图：影子几乎看不见，却要多画一遍几何与上千次 draw call，
+// 这是“贴图阴影开着就卡”的典型案例。只留树木、构件、敌人投影。
+for (const grp of [grass.group, flowers, scatter, water.group, berries.group]) {
+  grp.traverse((o) => {
+    if (o.isMesh) o.castShadow = false;
+  });
+}
 
 // ---------- 昼夜循环 / 生存数值 ----------
 const dayNight = createDayNight({ scene, sun, hemi });
@@ -365,9 +389,44 @@ let bobAmp = 0;
 let landDip = 0;
 let breathTimer = 0;
 
+// ---------- 自适应画质：按实际帧耗自动升降分辨率 ----------
+// 三个档位的阈值：单帧 > 28ms（低于~36fps）降一档；< 12.5ms（~80fps）试一档回升。
+// 升档后如果又掉帧，这个循环会自己退回，用户不会看到“越调越卡”。
+let frameAcc = 0;
+let frameCnt = 0;
+let qualityCool = 0;
+let shadowStepped = false;
+function adaptQuality(rawDt) {
+  frameAcc += rawDt;
+  frameCnt++;
+  qualityCool = Math.max(0, qualityCool - rawDt);
+  if (frameCnt < 48) return;
+  const avg = frameAcc / frameCnt;
+  frameAcc = 0;
+  frameCnt = 0;
+  if (qualityCool > 0) return;
+
+  if (avg > 0.028) {
+    if (PR > PR_FLOOR + 0.01) {
+      applyPixelRatio(PR - 0.25);
+      qualityCool = 1.2;
+    } else if (!shadowStepped) {
+      // 分辨率已到底：再把阴影贴图降一级（一次性），阴影是第二个大头
+      shadowStepped = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      qualityCool = 1.2;
+    }
+  } else if (avg < 0.0125 && PR < PR_CAP - 0.01) {
+    applyPixelRatio(PR + 0.25);
+    qualityCool = 2.0;
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   elapsed += dt;
   let moving = false;
   let running = false;
@@ -525,6 +584,7 @@ function animate() {
 
   updateHUD();
   composer.render();
+  adaptQuality(rawDt);
 }
 animate();
 
