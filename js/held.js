@@ -8,7 +8,7 @@ const MAT = {
   woodDark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 }),
   rope: new THREE.MeshStandardMaterial({ color: 0x6d5734, roughness: 0.98, metalness: 0 }),
   // 金属：没有环境贴图时金属度一高正面就发黑，降到 0.2 左右并补一点冷色自发光，
-  // 才能读出"钢"的亮度而不是一片黑铁板
+  // 才能读出“钢”的亮度而不是一片黑铁板
   metal: new THREE.MeshStandardMaterial({
     color: 0xb9c2cd, roughness: 0.38, metalness: 0.18,
     emissive: new THREE.Color(0x1b212a), emissiveIntensity: 0.65,
@@ -146,15 +146,18 @@ function wrapRing(r, y, mat = MAT.rope, tube = 0.0042) {
   return m;
 }
 
-// 镐头：内凹的新月剖面，两端收成尖、向下弯，中间厚 —— 真实十字镐的剪影
+// 镐头：直杆式双尖刃 —— 中央拱起、两端收尖、尖头略低于中线；
+// 柄从正中的镐眼穿过去，钢件一定骑在柄上，而不是浮在柄旁边。
 function pickHeadGeometry() {
   const s = new THREE.Shape();
-  s.moveTo(-0.155, -0.014);
-  s.quadraticCurveTo(-0.05, 0.085, 0, 0.098); // 上弧，中央隆起
-  s.quadraticCurveTo(0.05, 0.085, 0.155, -0.014); // 右臂下弯收尖
-  s.quadraticCurveTo(0.06, 0.034, 0, 0.038); // 内凹下弧
-  s.quadraticCurveTo(-0.06, 0.034, -0.155, -0.014); // 左臂回到尖端
-  return extrudeShape(s, 0.034, 16);
+  s.moveTo(-0.120, -0.020);                          // 左尖
+  s.quadraticCurveTo(-0.096, 0.010, -0.062, 0.022);
+  s.quadraticCurveTo(-0.020, 0.042, 0.0, 0.046);     // 中央拱起（镐眼处最厚）
+  s.quadraticCurveTo(0.020, 0.042, 0.062, 0.022);
+  s.quadraticCurveTo(0.096, 0.010, 0.120, -0.020);   // 右尖
+  s.quadraticCurveTo(0.062, -0.034, 0.0, -0.044);    // 下缘微弧
+  s.quadraticCurveTo(-0.062, -0.034, -0.120, -0.020);
+  return extrudeShape(s, 0.042, 12);
 }
 
 // 斧头：斧背 + 渐宽斧身 + 弧形刃口
@@ -185,26 +188,29 @@ function buildModel(type) {
 
   switch (type) {
     case 'pickaxe': {
-      // 0.58m 木柄 + 柄顶铁箍 + 新月镐头
+      // 0.58m 木柄（上端收细，正好塞进镐眼）+ 直杆式双尖镐头
       const len = 0.58;
-      const handle = grain(mesh(handleGeometry(len), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
-      // 镐头单独挂在一个关节上：绕柄轴（局部 y）转近 90°，
-      // 让两端的刃尖顺着前后方向指出去（对着准星），不再横成一块招牌
+      const handle = grain(mesh(handleGeometry(len, 0.026, 0.017), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
+      // 镐头中心压在柄顶下方 5.6cm：柄从镐眼正中穿过，顶端露出一截木头再顶一枚木楔
       const headPivot = new THREE.Group();
-      headPivot.position.set(0, len - 0.045, 0);
-      headPivot.rotation.set(-0.16, 1.42, 0);
-      const headGeo = taperDepth(pickHeadGeometry(), 0.155, 0.62);
-      headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.17 }));
+      headPivot.position.set(0, len - 0.056, 0);
+      // 绕柄轴只斜转 0.42 rad（约 24°）：刃线斜着朝准星，同时露出镐背厚度，
+      // 正对镜头时看到的是斜着的一根双尖镐，不再是一块薄板挂在画面里
+      headPivot.rotation.set(0.12, 0.42, 0);
+      const headGeo = taperDepth(pickHeadGeometry(), 0.120, 0.5);
+      headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.16 }));
 
-      // 镐颈铁箍 + 镐眼两侧铁箍，柄不会从镐眼里滑出来
+      // 镐颈铁箍：柄身到镐头之间的过渡环
       const collar = mesh(
-        lathe([[0.014, 0], [0.026, 0.01], [0.026, 0.042], [0.014, 0.052]], 10),
+        lathe([[0.014, 0], [0.0255, 0.01], [0.0255, 0.040], [0.014, 0.050]], 10),
         MAT.metal,
-        0, len - 0.19, 0
+        0, len - 0.185, 0
       );
-      const bandA = wrapRing(0.0205, len - 0.09, MAT.metal, 0.005);
-      const bandB = wrapRing(0.0195, len - 0.02, MAT.metal, 0.005);
-      g.add(handle, headPivot, collar, bandA, bandB);
+      // 柄顶的木楔：撑紧镐眼，木头从钢面上顶出来，接缝一眼可辨
+      const wedge = grain(mesh(new THREE.BoxGeometry(0.026, 0.022, 0.026), MAT.woodDark, 0, len + 0.002, 0), HEX_WOOD_DARK, 13, { axis: 'y', amount: 0.1, ao: 0 });
+      // 镐眼下沿缠一圈绳，从钢件过渡回木柄
+      const wrap = wrapRing(0.0222, len - 0.112);
+      g.add(handle, headPivot, collar, wedge, wrap);
       for (const y of [-0.055, 0.0, 0.055]) g.add(wrapRing(0.0275, y));
       break;
     }
@@ -336,7 +342,7 @@ function buildModel(type) {
 
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
 const TILT = {
-  pickaxe: -0.74,
+  pickaxe: -0.58,
   axe: -0.68,
   steelAxe: -0.68,
   spear: -1.32,
@@ -360,7 +366,7 @@ const ROLL = {
 
 // 偏航内拐：绕握持点把工具前端向准星（画面中心）收；镐/斧多拐，矛保持自然前伸。
 const YAW = {
-  pickaxe: 0.34,
+  pickaxe: 0.30,
   axe: 0.3,
   steelAxe: 0.3,
   spear: 0.12,
@@ -438,7 +444,7 @@ export function createHeld(camera) {
   let swing = 0;
   let idleTime = 0;      // 待机呼吸累积时间
   let walkPhase = 0;     // 步伐相位
-  let moveBlend = 0;      // 静止↔移动平滑过渡 0..1
+  let moveBlend = 0;     // 静止↔移动平滑过渡 0..1
 
   function setItem(item) {
     if (current) { grip.remove(current); current = null; }
