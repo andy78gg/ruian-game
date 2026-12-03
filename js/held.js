@@ -7,8 +7,7 @@ const MAT = {
   wood: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }),
   woodDark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 }),
   rope: new THREE.MeshStandardMaterial({ color: 0x6d5734, roughness: 0.98, metalness: 0 }),
-  // 金属：没有环境贴图时金属度一高正面就发黑，降到 0.2 左右并补一点冷色自发光，
-  // 才能读出“钢”的亮度而不是一片黑铁板
+  // 金属：没有环境贴图时金属度一高正面就发黑，降到 0.2 左右并补一点冷色自发光
   metal: new THREE.MeshStandardMaterial({
     color: 0xb9c2cd, roughness: 0.38, metalness: 0.18,
     emissive: new THREE.Color(0x1b212a), emissiveIntensity: 0.65,
@@ -194,9 +193,9 @@ function buildModel(type) {
       // 镐头中心压在柄顶下方 5.6cm：柄从镐眼正中穿过，顶端露出一截木头再顶一枚木楔
       const headPivot = new THREE.Group();
       headPivot.position.set(0, len - 0.056, 0);
-      // 绕柄轴只斜转 0.42 rad（约 24°）：刃线斜着朝准星，同时露出镐背厚度，
-      // 正对镜头时看到的是斜着的一根双尖镐，不再是一块薄板挂在画面里
-      headPivot.rotation.set(0.12, 0.42, 0);
+      // 角度回到上一版（-0.16 / 1.42）：镐头绕柄轴斜转约 81°，
+      // 两端的尖顺着前后方向指出去，对着准星，心理上就是“抡镐”的姿势
+      headPivot.rotation.set(-0.16, 1.42, 0);
       const headGeo = taperDepth(pickHeadGeometry(), 0.120, 0.5);
       headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.16 }));
 
@@ -342,7 +341,7 @@ function buildModel(type) {
 
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
 const TILT = {
-  pickaxe: -0.58,
+  pickaxe: -0.74,
   axe: -0.68,
   steelAxe: -0.68,
   spear: -1.32,
@@ -366,7 +365,7 @@ const ROLL = {
 
 // 偏航内拐：绕握持点把工具前端向准星（画面中心）收；镐/斧多拐，矛保持自然前伸。
 const YAW = {
-  pickaxe: 0.30,
+  pickaxe: 0.34,
   axe: 0.3,
   steelAxe: 0.3,
   spear: 0.12,
