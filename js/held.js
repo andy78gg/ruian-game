@@ -185,50 +185,60 @@ function buildModel(type) {
 
   switch (type) {
     case 'pickaxe': {
-      // 0.58m 木柄（握柄缠绳）+ 镐颈铁箍 + 中间厚两端薄的新月镐头
+      // 0.58m 木柄 + 柄顶铁箍 + 新月镐头
       const len = 0.58;
       const handle = grain(mesh(handleGeometry(len), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
-      // 镐头坐在柄顶，内凹的下弧咬住柄端；略上仰让刃面吃到天光
+      // 镐头单独挂在一个关节上：绕柄轴（局部 y）转近 90°，
+      // 让两端的刃尖顺着前后方向指出去（对着准星），不再横成一块招牌
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, len - 0.045, 0);
+      headPivot.rotation.set(-0.16, 1.42, 0);
       const headGeo = taperDepth(pickHeadGeometry(), 0.155, 0.62);
-      const head = steelEdge(mesh(headGeo, MAT.steel, 0, len - 0.105, 0, -0.16, 0, 0), 0x9fa8b4, 12, { bright: 0.17 });
+      headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.17 }));
+
+      // 镐颈铁箍 + 镐眼两侧铁箍，柄不会从镐眼里滑出来
       const collar = mesh(
         lathe([[0.014, 0], [0.026, 0.01], [0.026, 0.042], [0.014, 0.052]], 10),
         MAT.metal,
-        0,
-        len - 0.25,
-        0
+        0, len - 0.19, 0
       );
-      // 镐眼两侧各一枚铁箍，柄不会从镐眼里滑出来
-      const bandA = wrapRing(0.0205, len - 0.15, MAT.metal, 0.005);
-      const bandB = wrapRing(0.0195, len - 0.07, MAT.metal, 0.005);
-      g.add(handle, head, collar, bandA, bandB);
+      const bandA = wrapRing(0.0205, len - 0.09, MAT.metal, 0.005);
+      const bandB = wrapRing(0.0195, len - 0.02, MAT.metal, 0.005);
+      g.add(handle, headPivot, collar, bandA, bandB);
       for (const y of [-0.055, 0.0, 0.055]) g.add(wrapRing(0.0275, y));
       break;
     }
     case 'axe': {
       const len = 0.7;
       const handle = grain(mesh(handleGeometry(len, 0.025, 0.022), MAT.wood, 0, 0, 0), HEX_WOOD, 21, { amount: 0.14, ao: 0.16 });
-      const head = steelEdge(mesh(axeHeadGeometry(), MAT.steel, 0, len - 0.075, 0), 0xc3ccd6, 22);
+      // 斧头同样绕柄轴转，刃口朝前而不是横在画面里
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, len - 0.075, 0);
+      headPivot.rotation.set(0, 1.3, 0);
+      headPivot.add(steelEdge(new THREE.Mesh(taperDepth(axeHeadGeometry(), 0.18, 0.5), MAT.steel), 0xc3ccd6, 22));
       // 斧眼里的木楔，把柄撑紧在斧身里
       const wedge = grain(mesh(new THREE.BoxGeometry(0.05, 0.02, 0.032), MAT.woodDark, 0, len - 0.058, 0), HEX_WOOD_DARK, 23, { axis: 'x', amount: 0.1, ao: 0 });
       // 两枚铆钉：细节很小，但近看能读出这是装配件而不是一体铸造
       for (const z of [-0.02, 0.02]) {
         g.add(mesh(new THREE.SphereGeometry(0.0075, 6, 5), MAT.metalBright, -0.022, len - 0.08, z));
       }
-      g.add(handle, head, wedge);
+      g.add(handle, headPivot, wedge);
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
       break;
     }
     case 'steelAxe': {
       const len = 0.7;
       const handle = grain(mesh(handleGeometry(len, 0.025, 0.022), MAT.woodDark, 0, 0, 0), 0x6a4326, 31, { amount: 0.12, ao: 0.18 });
-      const head = steelEdge(mesh(axeHeadGeometry(), MAT.steel, 0, len - 0.075, 0), 0xd6dee8, 32, { bright: 0.16 });
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, len - 0.075, 0);
+      headPivot.rotation.set(0, 1.3, 0);
+      headPivot.add(steelEdge(new THREE.Mesh(taperDepth(axeHeadGeometry(), 0.18, 0.5), MAT.steel), 0xd6dee8, 32, { bright: 0.16 }));
       const wedge = mesh(new THREE.BoxGeometry(0.05, 0.02, 0.032), MAT.metal, 0, len - 0.058, 0);
       const guard = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.014, 10), MAT.metalBright, 0, len - 0.152, 0);
       for (const z of [-0.02, 0.02]) {
         g.add(mesh(new THREE.SphereGeometry(0.0075, 6, 5), MAT.metalBright, -0.022, len - 0.08, z));
       }
-      g.add(handle, head, wedge, guard);
+      g.add(handle, headPivot, wedge, guard);
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
       break;
     }
@@ -336,11 +346,11 @@ const TILT = {
   default: -1.1,
 };
 
-// 绕握柄轴（局部 y）的滚转：镐/斧略微侧转，让刃面朝向镜头可见（转太多会只剩一条边）。
+// 绕握柄轴（局部 y）的滚转。刃面朝向已经在模型里单独调过，这里只留一点微调。
 const ROLL = {
-  pickaxe: 0.2,
-  axe: 0.16,
-  steelAxe: 0.16,
+  pickaxe: 0.04,
+  axe: 0.04,
+  steelAxe: 0.04,
   spear: 0,
   shield: 0,
   food: 0,
