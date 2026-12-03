@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { noise3, jitterRadial, paint, paintGradient, merge } from './shape.js?v=27';
 
 // 树皮：根部深褐 → 上部偏亮的灰褐，靠顶点色做渐变，省掉贴图
-const BARK_LOW = 0x3a2818;
-const BARK_HIGH = 0x74532f;
+const BARK_LOW = 0x46301e;
+const BARK_HIGH = 0x7f5c37;
 
 // 每棵树的叶色从一套里随机取一组，同组内再按高度/噪声分层，避免一片森林同色
 const LEAF_PALETTES = [
@@ -30,33 +30,79 @@ const LEAF_MAT = new THREE.MeshStandardMaterial({
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-// 树干：旋转成形做出根部外扩的喇叭口，再叠加弯曲与顶点扰动
+// 树干：剖面从上往下一直延伸到土里，根部外扩成喇叭口并被地面盖住；
+// 这样无论地面怎么倾斜，都不会露出悬空的树底。
 function trunkGeometry(s, trunkH, seed) {
   const r0 = 0.3 * s;
+  const y0 = -1.0 * s; // 埋进地下的长度，随树体大小缩放
   const profile = [
-    [0.0001, 0],
-    [r0 * 1.5, 0],
-    [r0 * 1.05, trunkH * 0.03],
-    [r0 * 0.8, trunkH * 0.1],
-    [r0 * 0.6, trunkH * 0.32],
-    [r0 * 0.45, trunkH * 0.6],
-    [r0 * 0.35, trunkH * 0.85],
+    [r0 * 0.62, y0],
+    [r0 * 1.85, y0 + 0.34 * s], // 最粗的一圈根盘，埋在地下
+    [r0 * 1.62, y0 + 0.62 * s],
+    [r0 * 1.28, -0.18 * s],
+    [r0 * 1.08, -0.04 * s],
+    [r0 * 1.0, 0],
+    [r0 * 0.96, trunkH * 0.06],
+    [r0 * 0.78, trunkH * 0.14],
+    [r0 * 0.6, trunkH * 0.34],
+    [r0 * 0.45, trunkH * 0.62],
+    [r0 * 0.35, trunkH * 0.86],
     [r0 * 0.27, trunkH],
   ].map(([r, y]) => new THREE.Vector2(r, y));
 
-  const geo = new THREE.LatheGeometry(profile, 10);
+  const geo = new THREE.LatheGeometry(profile, 12);
 
   // 上段自然倾斜：越靠顶偏移越大
   const bend = rnd(-0.1, 0.1) * s;
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    const k = (pos.getY(i) / trunkH) ** 2;
+    const k = Math.max(0, pos.getY(i) / trunkH) ** 2;
     pos.setX(i, pos.getX(i) + bend * k);
     pos.setZ(i, pos.getZ(i) + bend * 0.35 * k);
   }
   geo.computeVertexNormals();
   jitterRadial(geo, 0.1, seed, { vertical: 0.012 });
-  return paintGradient(geo, BARK_LOW, BARK_HIGH, 0, trunkH, seed, 0.08);
+
+  // 树皮：横向绕一圈的高频噪声做竖条纹，根部再压一层湿土苔色
+  const lowCol = new THREE.Color(BARK_LOW);
+  const highCol = new THREE.Color(BARK_HIGH);
+  const moss = new THREE.Color(0x3c4728);
+  return paint(geo, (c, x, y, z) => {
+    const t = THREE.MathUtils.clamp(y / trunkH, 0, 1);
+    c.copy(lowCol).lerp(highCol, t * 0.92);
+    // 竖纹：沿着圆周方向的噪声，竖直方向变化慢
+    const ang = Math.atan2(z, x);
+    const stripe = noise3(Math.cos(ang) * 3.6, y * 0.7, Math.sin(ang) * 3.6, seed);
+    c.offsetHSL(0, 0, (stripe - 0.5) * 0.17);
+    // 裂纹：沿圆周更密的一层暗斑
+    if (noise3(Math.cos(ang) * 9, y * 0.28, Math.sin(ang) * 9, seed + 41) > 0.6) c.offsetHSL(0, 0, -0.05);
+    // 根部湿土 + 苔色，越贴近地面越明显
+    if (y < 0.34 * s) {
+      const k = THREE.MathUtils.clamp(1 - y / (0.34 * s), 0, 1);
+      c.lerp(moss, k * 0.32);
+      c.multiplyScalar(1 - k * 0.16);
+    }
+  });
+}
+
+// 板根：几根向外扒的锥形树根，一半埋进土里，树看起来才是长在地里的
+function rootGeometry(s, seed) {
+  const geos = [];
+  const count = 4 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + rnd(-0.35, 0.35);
+    const len = rnd(0.7, 1.3) * s;
+    const thick = rnd(0.15, 0.24) * s;
+    const geo = new THREE.ConeGeometry(thick, len, 5, 1);
+    // 锥尖朝外、略向下扎：先把 +y 轴掰到水平附近，再转到目标方位
+    geo.rotateX(Math.PI / 2 + rnd(0.14, 0.32));
+    geo.rotateY(Math.PI / 2 - ang);
+    geo.translate(Math.cos(ang) * len * 0.44, -0.12 * s, Math.sin(ang) * len * 0.44);
+    jitterRadial(geo, 0.14, seed + i * 13, { vertical: 0.05 });
+    paintGradient(geo, BARK_LOW, BARK_HIGH, -0.4 * s, 0.3 * s, seed + i, 0.1);
+    geos.push(geo);
+  }
+  return geos;
 }
 
 // 枝：细圆柱从 originY 沿 dir 伸出，根部粗梢部细
@@ -217,7 +263,7 @@ export function buildTrees(heightAt, count = 90) {
     const palette = pick(LEAF_PALETTES);
 
     const trunkH = (form === 'pine' ? 2.05 : form === 'sparse' ? 2.95 : 2.3) * s;
-    const bark = [trunkGeometry(s, trunkH, seed)];
+    const bark = [trunkGeometry(s, trunkH, seed), ...rootGeometry(s, seed)];
     let foliage;
 
     if (form === 'pine') {
