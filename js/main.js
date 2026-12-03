@@ -11,8 +11,8 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v31：镐头换成直杆双尖刃，柄穿过镐眼
-import { createHeld } from './held.js?v=31';
+// v32：镐头换成直杆双尖刃，柄穿过镐眼；角度沿用上一版（尖朝前后）
+import { createHeld } from './held.js?v=32';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
 // v29：敌人换成有四肢的兽形模型，水面加深度分层与岸边浪花
@@ -117,8 +117,7 @@ scene.add(water.group);
 const flowers = buildFlowers(heightAt);
 scene.add(flowers);
 
-// 草木、花、石头这类小件不进阴影贴图：影子几乎看不见，却要多画一遍几何与上千次 draw call，
-// 这是“贴图阴影开着就卡”的典型案例。只留树木、构件、敌人投影。
+// 草木、花、石头这类小件不进阴影贴图：影子几乎看不见，却要多画一遍几何与上千次 draw call
 for (const grp of [grass.group, flowers, scatter, water.group, berries.group]) {
   grp.traverse((o) => {
     if (o.isMesh) o.castShadow = false;
@@ -390,8 +389,8 @@ let landDip = 0;
 let breathTimer = 0;
 
 // ---------- 自适应画质：按实际帧耗自动升降分辨率 ----------
-// 三个档位的阈值：单帧 > 28ms（低于~36fps）降一档；< 12.5ms（~80fps）试一档回升。
-// 升档后如果又掉帧，这个循环会自己退回，用户不会看到“越调越卡”。
+// 单帧 > 28ms（低于 ~36fps）降一档；< 12.5ms（~80fps）试一档回升。
+// 升档后又掉帧，这个循环会自己退回，不会越调越卡。
 let frameAcc = 0;
 let frameCnt = 0;
 let qualityCool = 0;
