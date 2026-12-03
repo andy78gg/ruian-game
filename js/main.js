@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildTerrain } from './terrain.js?v=27';
-import { buildTrees, buildGrass } from './trees.js?v=27';
+// v30：树干下延入土 + 板根，手持工具握持与镐头重做
+import { buildTrees, buildGrass } from './trees.js?v=30';
 import { buildRocks } from './rocks.js?v=27';
 import { buildBerries } from './berries.js?v=27';
 import { buildScatter } from './scatter.js?v=27';
@@ -11,7 +12,7 @@ import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
 // v28：手持物（木纹柄/钢刃）与建造构件（顶点色木作）改写，单独升版号破缓存
-import { createHeld } from './held.js?v=28';
+import { createHeld } from './held.js?v=30';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
 // v29：敌人换成有四肢的兽形模型（行走/攻击动画），水面加深度分层与岸边浪花
