@@ -25,8 +25,8 @@ const MAT = {
   stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }),
   food: new THREE.MeshStandardMaterial({ color: 0xe0a92f, roughness: 0.75, metalness: 0 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x4c8a3a, roughness: 1, metalness: 0 }),
-  skin: new THREE.MeshStandardMaterial({ color: 0xc4885f, roughness: 0.72, metalness: 0 }),
-  sleeve: new THREE.MeshStandardMaterial({ color: 0x54606f, roughness: 0.95, metalness: 0 }),
+  skin: new THREE.MeshStandardMaterial({ color: 0xbb8055, roughness: 0.74, metalness: 0 }),
+  sleeve: new THREE.MeshStandardMaterial({ color: 0x4d5967, roughness: 0.95, metalness: 0 }),
 };
 
 const HEX_WOOD = 0x8a5a33;
@@ -96,7 +96,7 @@ function lathe(points, segments = 10) {
   return new THREE.LatheGeometry(pts, segments);
 }
 
-// 沿 y 轴的木柄：两端略放、中段微收，底部平口。原点定在握持处（柄尾往下 8cm）
+// 沿 y 轴的木柄：两端略放、中段微收。原点定在握持处（柄尾往下 8cm）
 function handleGeometry(len, rButt = 0.026, rTop = 0.023) {
   const pts = [[0.0002, 0], [rButt * 1.06, 0.005]];
   const n = 6;
@@ -126,6 +126,18 @@ function extrudeShape(shape, depth, curveSegments = 12) {
   return geo;
 }
 
+// 让挤压件从中心向两端逐渐变薄：镐/斧的刃口才有了真厚度而不是一张薄板
+function taperDepth(geo, halfWidth, amount = 0.6) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.min(1, Math.abs(pos.getX(i)) / halfWidth);
+    pos.setZ(i, pos.getZ(i) * (1 - amount * r * r));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // 缠绳：一圈圈套在柄上，替代原来光秃秃的圆柱
 function wrapRing(r, y, mat = MAT.rope, tube = 0.0042) {
   const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 5, 12), mat);
@@ -137,12 +149,12 @@ function wrapRing(r, y, mat = MAT.rope, tube = 0.0042) {
 // 镐头：内凹的新月剖面，两端收成尖、向下弯，中间厚 —— 真实十字镐的剪影
 function pickHeadGeometry() {
   const s = new THREE.Shape();
-  s.moveTo(-0.23, -0.02);
-  s.quadraticCurveTo(-0.07, 0.13, 0, 0.145); // 上弧，中央隆起
-  s.quadraticCurveTo(0.07, 0.13, 0.23, -0.02); // 右臂下弯收尖
-  s.quadraticCurveTo(0.08, 0.05, 0, 0.055); // 内凹下弧
-  s.quadraticCurveTo(-0.08, 0.05, -0.23, -0.02); // 左臂回到尖端
-  return extrudeShape(s, 0.04, 16);
+  s.moveTo(-0.155, -0.014);
+  s.quadraticCurveTo(-0.05, 0.085, 0, 0.098); // 上弧，中央隆起
+  s.quadraticCurveTo(0.05, 0.085, 0.155, -0.014); // 右臂下弯收尖
+  s.quadraticCurveTo(0.06, 0.034, 0, 0.038); // 内凹下弧
+  s.quadraticCurveTo(-0.06, 0.034, -0.155, -0.014); // 左臂回到尖端
+  return extrudeShape(s, 0.034, 16);
 }
 
 // 斧头：斧背 + 渐宽斧身 + 弧形刃口
@@ -173,21 +185,22 @@ function buildModel(type) {
 
   switch (type) {
     case 'pickaxe': {
-      // 0.72m 木柄（握柄缠绳）+ 金属颈箍 + 新月镐头
-      const len = 0.72;
+      // 0.58m 木柄（握柄缠绳）+ 镐颈铁箍 + 中间厚两端薄的新月镐头
+      const len = 0.58;
       const handle = grain(mesh(handleGeometry(len), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
-      // 镐头坐在柄顶，内凹的下弧刚好咬住柄端，不像浮在杆子尖端；略微上仰让刃面吃到天光
-      const head = steelEdge(mesh(pickHeadGeometry(), MAT.steel, 0, len - 0.135, 0, -0.13, 0, 0), 0xc3ccd6, 12);
+      // 镐头坐在柄顶，内凹的下弧咬住柄端；略上仰让刃面吃到天光
+      const headGeo = taperDepth(pickHeadGeometry(), 0.155, 0.62);
+      const head = steelEdge(mesh(headGeo, MAT.steel, 0, len - 0.105, 0, -0.16, 0, 0), 0x9fa8b4, 12, { bright: 0.17 });
       const collar = mesh(
         lathe([[0.014, 0], [0.026, 0.01], [0.026, 0.042], [0.014, 0.052]], 10),
         MAT.metal,
         0,
-        len - 0.3,
+        len - 0.25,
         0
       );
       // 镐眼两侧各一枚铁箍，柄不会从镐眼里滑出来
-      const bandA = wrapRing(0.0205, len - 0.175, MAT.metal, 0.005);
-      const bandB = wrapRing(0.0195, len - 0.095, MAT.metal, 0.005);
+      const bandA = wrapRing(0.0205, len - 0.15, MAT.metal, 0.005);
+      const bandB = wrapRing(0.0195, len - 0.07, MAT.metal, 0.005);
       g.add(handle, head, collar, bandA, bandB);
       for (const y of [-0.055, 0.0, 0.055]) g.add(wrapRing(0.0275, y));
       break;
@@ -313,9 +326,9 @@ function buildModel(type) {
 
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
 const TILT = {
-  pickaxe: -0.62,
-  axe: -0.62,
-  steelAxe: -0.62,
+  pickaxe: -0.74,
+  axe: -0.68,
+  steelAxe: -0.68,
   spear: -1.32,
   shield: 0,
   food: -0.7,
@@ -325,7 +338,7 @@ const TILT = {
 
 // 绕握柄轴（局部 y）的滚转：镐/斧略微侧转，让刃面朝向镜头可见（转太多会只剩一条边）。
 const ROLL = {
-  pickaxe: 0.16,
+  pickaxe: 0.2,
   axe: 0.16,
   steelAxe: 0.16,
   spear: 0,
@@ -337,7 +350,7 @@ const ROLL = {
 
 // 偏航内拐：绕握持点把工具前端向准星（画面中心）收；镐/斧多拐，矛保持自然前伸。
 const YAW = {
-  pickaxe: 0.3,
+  pickaxe: 0.34,
   axe: 0.3,
   steelAxe: 0.3,
   spear: 0.12,
@@ -347,25 +360,61 @@ const YAW = {
   default: 0.16,
 };
 
-// 第一人称手臂：握拳包住柄尾，小臂与袖口斜伸向画面右下
+// 各模型的整体缩放：镐/斧在原尺寸下头太大、几乎堵住半个屏幕，统一缩到 0.9 左右
+const SCALE = {
+  pickaxe: 0.88,
+  axe: 0.9,
+  steelAxe: 0.9,
+  spear: 0.94,
+  shield: 0.92,
+  food: 0.9,
+  berry: 0.92,
+  torch: 0.95,
+  default: 0.9,
+};
+
+// 第一人称手臂：掌背压在柄右侧，四根手指横着包住柄，拇指从下往上扣；
+// 小臂与袖口斜着朝画面右下伸出，只露一小截，不像一块大盒子。
 function buildArm() {
   const g = new THREE.Group();
-  // 手掌：主体 + 指节 + 拇指，比原来的大方块更像手
-  const palm = mesh(new THREE.BoxGeometry(0.072, 0.086, 0.076), MAT.skin, 0, -0.012, 0);
-  const knuckle = mesh(new THREE.BoxGeometry(0.07, 0.026, 0.08), MAT.skin, 0, 0.026, -0.004);
-  const thumb = mesh(new THREE.BoxGeometry(0.026, 0.044, 0.028), MAT.skin, -0.038, 0.01, -0.026, 0.2, 0, -0.35);
-  // 小臂用圆柱而不是方盒：圆柱的明暗过渡更像肢体，方盒看起来像根木头
-  const fore = mesh(new THREE.CylinderGeometry(0.031, 0.038, 0.17, 10), MAT.skin, 0.013, -0.13, 0.016, 0, 0, 0.13);
-  const wrist = mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.022, 10), MAT.rope, 0.016, -0.2, 0.019, 0, 0, 0.13);
-  const cuff = mesh(new THREE.BoxGeometry(0.078, 0.075, 0.078), MAT.sleeve, 0.02, -0.25, 0.022, 0, 0, 0.13);
-  g.add(palm, knuckle, thumb, fore, wrist, cuff);
+
+  // 手掌：球体压扁成肉感的掌背，比方块自然
+  const palm = mesh(new THREE.SphereGeometry(0.045, 12, 10), MAT.skin, 0.033, -0.012, 0.030);
+  palm.scale.set(1.05, 1.3, 0.82);
+  palm.rotation.z = 0.14;
+  g.add(palm);
+
+  // 四根手指：轴横向（沿 x），从掌背绕到柄前面，永远包住握把
+  const fingerR = [0.0098, 0.0106, 0.0104, 0.0092];
+  const fingerY = [0.046, 0.017, -0.013, -0.042];
+  for (let i = 0; i < 4; i++) {
+    const f = mesh(
+      new THREE.CylinderGeometry(fingerR[i], fingerR[i] * 1.04, 0.066, 6),
+      MAT.skin,
+      0.004,
+      fingerY[i],
+      0.021,
+      0, 0.12, Math.PI / 2
+    );
+    g.add(f);
+  }
+
+  // 拇指：从掌根斜着扣到柄的左侧
+  const thumb = mesh(new THREE.CylinderGeometry(0.0118, 0.0102, 0.052, 6), MAT.skin, 0.021, -0.032, -0.006, 0.25, 0, 1.15);
+  g.add(thumb);
+
+  // 小臂：细一些、更靠外下方，末梢套袖口，避免糊住画面右下
+  const fore = mesh(new THREE.CylinderGeometry(0.025, 0.033, 0.15, 10), MAT.skin, 0.056, -0.118, 0.036, 0.3, 0, 0.36);
+  const wrist = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.014, 10), MAT.rope, 0.066, -0.16, 0.045, 0.3, 0, 0.36);
+  const cuff = mesh(new THREE.CylinderGeometry(0.037, 0.042, 0.11, 10), MAT.sleeve, 0.078, -0.215, 0.058, 0.3, 0, 0.36);
+  g.add(fore, wrist, cuff);
   return g;
 }
 
 // 手持物：挂在相机右下，切换物品时替换模型，左键触发挥砍动画。
 export function createHeld(camera) {
   const holder = new THREE.Group();
-  holder.position.set(0.37, -0.22, -0.61);
+  holder.position.set(0.40, -0.30, -0.55);
   camera.add(holder);
 
   // grip 承载基础前倾姿态；手臂与工具都挂在 grip 下，保证手握柄不脱节。
@@ -380,7 +429,6 @@ export function createHeld(camera) {
   let idleTime = 0;      // 待机呼吸累积时间
   let walkPhase = 0;     // 步伐相位
   let moveBlend = 0;      // 静止↔移动平滑过渡 0..1
-  let reach = 1;           // 换手评估用
 
   function setItem(item) {
     if (current) { grip.remove(current); current = null; }
@@ -389,6 +437,7 @@ export function createHeld(camera) {
     // 模型的握持原点已在柄尾上方 8cm，无需再抬高；盾/食物居中，给一点纵向偏移
     current.position.y = item.model === 'shield' || item.model === 'food' || item.model === 'berry' ? 0.06 : 0.01;
     current.rotation.y = ROLL[item.model] ?? ROLL.default;
+    current.scale.setScalar(SCALE[item.model] ?? SCALE.default);
     grip.rotation.x = TILT[item.model] ?? TILT.default;
     grip.rotation.y = YAW[item.model] ?? YAW.default;
     grip.rotation.z = 0.06;
@@ -413,8 +462,8 @@ export function createHeld(camera) {
       const arc = Math.sin(k * Math.PI); // 0 → 1 → 0
       holder.rotation.x = -arc * 0.65;
       holder.rotation.z = Math.sin(k * Math.PI * 2) * 0.05;
-      holder.position.x = 0.37;
-      holder.position.y = -0.22 - arc * 0.06;
+      holder.position.x = 0.40;
+      holder.position.y = -0.30 - arc * 0.06;
       return;
     }
 
@@ -431,8 +480,8 @@ export function createHeld(camera) {
     const walkRz = Math.sin(walkPhase) * 0.04;
     const walkRx = -Math.cos(walkPhase) * 0.03;
 
-    holder.position.x = 0.37 + walkX * moveBlend;
-    holder.position.y = -0.22 + breathY - walkY * moveBlend;
+    holder.position.x = 0.40 + walkX * moveBlend;
+    holder.position.y = -0.30 + breathY - walkY * moveBlend;
     holder.rotation.x = walkRx * moveBlend;
     holder.rotation.z = breathRz + walkRz * moveBlend;
   }
