@@ -10,12 +10,17 @@ export const ITEMS = [
   { id: 'shield',    name: '盾',     icon: '🛡', model: 'shield',   count: 16 },
   { id: 'stoneSpear',name: '石矛',   icon: '🔱', model: 'spear',    count: 6 },
   // —— 随身合成 ——
+  { id: 'club',      name: '木棒',   icon: '🏏', model: 'club',     count: 0 },
+  { id: 'knife',     name: '匕首',   icon: '🗡', model: 'knife',    count: 0 },
   { id: 'stoneAxe',  name: '石斧',   icon: '🪓', model: 'stoneAxe', count: 0 },
   { id: 'sickle',    name: '镰刀',   icon: '🌾', model: 'sickle',   count: 0 },
   { id: 'hammer',    name: '锤子',   icon: '🔨', model: 'hammer',   count: 0 },
   { id: 'torch',     name: '火把',   icon: '🔥', model: 'torch',    count: 0 },
   { id: 'workbench', name: '工作台', icon: '🛠', model: 'workbench', count: 0 },
   // —— 工作台合成 ——
+  { id: 'machete',   name: '砍刀',   icon: '🔪', model: 'machete',  count: 0 },
+  { id: 'sledge',    name: '大锤',   icon: '🔨', model: 'sledge',   count: 0 },
+  { id: 'lantern',   name: '灯笼',   icon: '🏮', model: 'lantern',  count: 0 },
   { id: 'sword',     name: '铁剑',   icon: '⚔', model: 'sword',    count: 0 },
   { id: 'steelAxe',  name: '钢斧',   icon: '⚒', model: 'steelAxe', count: 0 },
   { id: 'steelPick', name: '钢镐',   icon: '⛏', model: 'steelPick',count: 0 },
