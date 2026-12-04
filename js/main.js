@@ -11,13 +11,15 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v36：斧与镐同一套下劈，盾改实心木盘，镐头重做
-import { createHeld } from './held.js?v=36';
-// v35：背包重做（光标持有堆 / 分半 / 快速转移 / 整理）
-import { createInventory } from './inventory.js?v=35';
-import { createGather } from './gather.js?v=27';
+// v37：新增石斧/钢镐/铁剑/钢矛/锤子/镰刀与各自动作，火把带照明
+import { createHeld } from './held.js?v=37';
+// v37：背包配方扩充（新工具 4 种）
+import { createInventory } from './inventory.js?v=37';
+// v37：采集按工具能力表分级
+import { createGather } from './gather.js?v=37';
 import { createBuilding } from './building.js?v=28';
-import { createEnemies } from './enemies.js?v=29';
+// v37：新武器伤害接入
+import { createEnemies } from './enemies.js?v=37';
 import { createParticles } from './particles.js?v=27';
 import { createAudio } from './audio.js?v=27';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
