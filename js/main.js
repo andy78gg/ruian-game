@@ -13,7 +13,8 @@ import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
 // v34：每件工具独立动作（镐劈/斧抡/矛刺/盾顶/食物啃）
 import { createHeld } from './held.js?v=34';
-import { createInventory } from './inventory.js?v=27';
+// v35：背包重做（光标持有堆 / 分半 / 快速转移 / 整理）
+import { createInventory } from './inventory.js?v=35';
 import { createGather } from './gather.js?v=27';
 import { createBuilding } from './building.js?v=28';
 import { createEnemies } from './enemies.js?v=29';
@@ -276,7 +277,7 @@ function resolveCollisions() {
       if (m === pushLeft) player.x = c.x - hw - PLAYER_RADIUS;
       else if (m === pushRight) player.x = c.x + hw + PLAYER_RADIUS;
       else if (m === pushDown) player.z = c.z - hd - PLAYER_RADIUS;
-      else player.z = c.z + hd + PLAYER_RADIUS;
+      else player.z = c.z - hd - PLAYER_RADIUS;
     }
   }
 }
@@ -421,81 +422,81 @@ function animate() {
   water.update(elapsed);
 
   if (!dead) {
-  const invOpen = inventory.isOpen;
-  const inWater = water.isInWater(player.x, player.z);
-  const canSprint = survival.state.stamina > 1;
-  running = !invOpen && (keys['ShiftLeft'] || keys['ShiftRight']) && canSprint;
-  const speed = (running ? 9 : 5) * (inWater ? 0.6 : 1);
-  const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  const right = new THREE.Vector3(-forward.z, 0, forward.x);
-  const move = new THREE.Vector3();
+    const invOpen = inventory.isOpen;
+    const inWater = water.isInWater(player.x, player.z);
+    const canSprint = survival.state.stamina > 1;
+    running = !invOpen && (keys['ShiftLeft'] || keys['ShiftRight']) && canSprint;
+    const speed = (running ? 9 : 5) * (inWater ? 0.6 : 1);
+    const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const move = new THREE.Vector3();
 
-  if (!invOpen) {
-    if (keys['KeyW']) move.add(forward);
-    if (keys['KeyS']) move.sub(forward);
-    if (keys['KeyD']) move.add(right);
-    if (keys['KeyA']) move.sub(right);
-  }
+    if (!invOpen) {
+      if (keys['KeyW']) move.add(forward);
+      if (keys['KeyS']) move.sub(forward);
+      if (keys['KeyD']) move.add(right);
+      if (keys['KeyA']) move.sub(right);
+    }
 
-  const hasInput = move.lengthSq() > 0;
-  if (hasInput) move.normalize();
+    const hasInput = move.lengthSq() > 0;
+    if (hasInput) move.normalize();
 
-  const smoothing = 1 - Math.exp(-(hasInput ? 9 : 13) * dt);
-  vel.x += (move.x * speed - vel.x) * smoothing;
-  vel.z += (move.z * speed - vel.z) * smoothing;
-  const velLen = Math.hypot(vel.x, vel.z);
-  moving = velLen > 0.35;
+    const smoothing = 1 - Math.exp(-(hasInput ? 9 : 13) * dt);
+    vel.x += (move.x * speed - vel.x) * smoothing;
+    vel.z += (move.z * speed - vel.z) * smoothing;
+    const velLen = Math.hypot(vel.x, vel.z);
+    moving = velLen > 0.35;
 
-  if (velLen > 0.01) {
-    player.x += vel.x * dt;
-    player.z += vel.z * dt;
-    player.x = THREE.MathUtils.clamp(player.x, -55, 55);
-    player.z = THREE.MathUtils.clamp(player.z, -55, 55);
+    if (velLen > 0.01) {
+      player.x += vel.x * dt;
+      player.z += vel.z * dt;
+      player.x = THREE.MathUtils.clamp(player.x, -55, 55);
+      player.z = THREE.MathUtils.clamp(player.z, -55, 55);
 
-    if (inWater) {
-      splashTimer -= dt;
-      if (splashTimer <= 0) {
-        splashTimer = 0.28;
-        const p = new THREE.Vector3(player.x, player.y + 0.1, player.z);
-        particles.burst(p, { color: 0xbfe3ef, count: 5, size: 0.035, speed: 1.2, gravity: 6, life: 0.4 });
-        audio.play('splash');
+      if (inWater) {
+        splashTimer -= dt;
+        if (splashTimer <= 0) {
+          splashTimer = 0.28;
+          const p = new THREE.Vector3(player.x, player.y + 0.1, player.z);
+          particles.burst(p, { color: 0xbfe3ef, count: 5, size: 0.035, speed: 1.2, gravity: 6, life: 0.4 });
+          audio.play('splash');
+        }
+      } else {
+        splashTimer = 0;
+      }
+
+      if (player.onGround) {
+        stepDist += velLen * dt;
+        const stride = running ? 2.6 : 1.8;
+        if (stepDist >= stride) {
+          stepDist = 0;
+          audio.play('footstep');
+        }
       }
     } else {
       splashTimer = 0;
     }
 
-    if (player.onGround) {
-      stepDist += velLen * dt;
-      const stride = running ? 2.6 : 1.8;
-      if (stepDist >= stride) {
-        stepDist = 0;
-        audio.play('footstep');
+    resolveCollisions();
+
+    if (keys['Space'] && player.onGround) {
+      player.vy = JUMP_SPEED;
+      player.onGround = false;
+      survival.spend(6);
+    }
+    player.vy -= GRAVITY * dt;
+    player.y += player.vy * dt;
+
+    const groundY = heightAt(player.x, player.z);
+    if (player.y <= groundY) {
+      if (!player.onGround && player.vy < -4) {
+        landDip = Math.min(0.16, -player.vy * 0.014);
+        audio.play('land');
       }
+      player.y = groundY;
+      player.vy = 0;
+      player.onGround = true;
     }
-  } else {
-    splashTimer = 0;
-  }
-
-  resolveCollisions();
-
-  if (keys['Space'] && player.onGround) {
-    player.vy = JUMP_SPEED;
-    player.onGround = false;
-    survival.spend(6);
-  }
-  player.vy -= GRAVITY * dt;
-  player.y += player.vy * dt;
-
-  const groundY = heightAt(player.x, player.z);
-  if (player.y <= groundY) {
-    if (!player.onGround && player.vy < -4) {
-      landDip = Math.min(0.16, -player.vy * 0.014);
-      audio.play('land');
-    }
-    player.y = groundY;
-    player.vy = 0;
-    player.onGround = true;
-  }
   }
 
   survival.update(dt, { sprinting: running && moving });
