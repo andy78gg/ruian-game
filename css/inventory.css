@@ -1,108 +1,292 @@
-/* 背包增强层：叠在 style.css 的 MC 方格基座上，只管新增的交互与浮层 */
+/* 背包界面 v36：深色木石框、立体方格、金色强调
+   叠在 style.css 的基座上，只覆盖背包相关样式 */
 
-/* 顶部状态条 + 整理按钮 */
+/* ---------- 面板本体 ---------- */
+#inventory-panel {
+  width: 456px;
+  max-width: 94vw;
+  padding: 18px 18px 14px;
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0) 60%),
+    linear-gradient(#37302a 0%, #2a241e 55%, #211c17 100%);
+  border: 3px solid #12100c;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 0 0 1px rgba(80, 65, 45, 0.55),
+    0 18px 44px rgba(0, 0, 0, 0.62);
+}
+
+.inv-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #f2e6cf;
+  margin-bottom: 12px;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.inv-hint {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  color: rgba(255, 255, 255, 0.45);
+  margin-left: 8px;
+}
+
+/* ---------- 标签页：像两块凸起的石板 ---------- */
+.inv-tabs {
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.inv-tab {
+  padding: 9px 0;
+  background: linear-gradient(#4a433b, #37312a);
+  border: 1px solid #15120e;
+  border-radius: 2px;
+  color: #d9cbb4;
+  font-size: 13px;
+  letter-spacing: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.inv-tab:hover:not(.active) {
+  background: linear-gradient(#544c43, #3d3630);
+  color: #f0e6d2;
+}
+
+.inv-tab.active {
+  background: linear-gradient(#f0d28c, #d3ac5b);
+  border-color: #6d5116;
+  color: #2a2114;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- 顶部状态条 ---------- */
 .inv-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .inv-stat {
-  font-size: 12px;
-  color: #c9b18a;
-  letter-spacing: 0.4px;
-  white-space: nowrap;
+  font-size: 11.5px;
+  color: #bfae90;
+  letter-spacing: 0.8px;
 }
 
 .inv-btn {
-  padding: 5px 12px;
-  background: #6f6f6f;
-  border: 2px solid;
-  border-color: #9a9a9a #373737 #373737 #9a9a9a;
-  color: #fff;
+  padding: 5px 14px;
+  background: linear-gradient(#5a5148, #40382f);
+  border: 1px solid #15120e;
+  border-radius: 2px;
+  color: #e8dcc4;
   font-size: 12px;
+  letter-spacing: 2px;
   font-family: inherit;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
 }
 
-.inv-btn:hover { background: #8a8a8a; }
-.inv-btn:active { border-color: #373737 #9a9a9a #9a9a9a #373737; }
+.inv-btn:hover { background: linear-gradient(#6a6054, #4c4339); }
+.inv-btn:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5); }
 
-/* 可交互槽位：指针手形 + 悬停提亮 + 悬停金边 */
-.mc-slot[data-area] { cursor: pointer; }
-.mc-slot[data-area]:hover {
-  background: #8f8f8f;
-  border-color: #bebebe #454545 #454545 #bebebe;
+/* ---------- 小标题 ---------- */
+.mc-section {
+  font-size: 10.5px;
+  color: #a8987a;
+  letter-spacing: 2.5px;
+  margin: 14px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
-.mc-slot.over {
-  box-shadow: inset 0 0 0 2px #ffd34d, 0 0 8px rgba(255, 211, 77, 0.35);
-}
-.mc-slot .mc-icon { pointer-events: none; }
 
-/* 光标持有的那堆：跟手、带投影，不拦鼠标 */
-.cursor-stack {
-  position: fixed;
+.mc-group {
+  font-size: 11.5px;
+  color: #decdae;
+  letter-spacing: 2px;
+  margin: 16px 0 8px;
+  padding-left: 8px;
+  border-left: 3px solid #c7a55f;
+}
+.mc-group.locked {
+  color: #867d6d;
+  border-left-color: #564d43;
+}
+
+/* ---------- 格子：凹下去的坑与凸出的方块 ---------- */
+.mc-grid {
+  grid-template-columns: repeat(9, 40px);
+  gap: 5px;
+  justify-content: center;
+  padding: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  border-radius: 2px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.inv-stash { row-gap: 5px; }
+
+.mc-slot {
   width: 40px;
   height: 40px;
-  transform: translate(-50%, -50%);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 30;
-  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.55));
+  background: linear-gradient(#8f8f8f 0%, #7c7c7c 55%, #6a6a6a 100%);
+  border: 1px solid;
+  border-color: #b0b0b0 #3a3a3a #2f2f2f #9a9a9a;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 -3px 6px rgba(0, 0, 0, 0.18);
+  transition: transform 0.06s ease, box-shadow 0.12s ease;
 }
-.cursor-stack .mc-icon { font-size: 26px; line-height: 1; display: flex; }
-.cursor-stack .mc-icon svg { width: 34px; height: 34px; }
-.cursor-stack .mc-count {
-  font-size: 13px;
+
+.mc-slot.sm {
+  width: 32px;
+  height: 32px;
+}
+
+.mc-slot .mc-icon {
+  font-size: 22px;
+}
+.mc-slot .mc-icon svg {
+  width: 86%;
+  height: 86%;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+.mc-slot.sm .mc-icon svg {
+  width: 88%;
+  height: 88%;
+}
+
+.mc-slot.empty {
+  background: linear-gradient(#4f4c47 0%, #464340 100%);
+  border-color: #3b3834 #2a2724 #24211e #3f3c37;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+.mc-slot[data-area] { cursor: pointer; }
+
+.mc-slot[data-area]:hover {
+  background: linear-gradient(#a6a6a6 0%, #909090 60%, #7d7d7d 100%);
+  border-color: #cfcfcf #474747 #3a3a3a #b6b6b6;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.mc-slot.over {
+  box-shadow:
+    inset 0 0 0 2px #ffd97a,
+    0 0 0 2px rgba(255, 217, 122, 0.35),
+    0 0 12px rgba(255, 200, 80, 0.35);
+}
+
+.mc-slot.active {
+  background: linear-gradient(#b79a5a, #93783f);
+  border-color: #ffe08a #5d4a1d #4a3a15 #e5c46e;
+  box-shadow: inset 0 0 0 1px rgba(255, 230, 160, 0.35), 0 0 10px rgba(255, 200, 90, 0.3);
+}
+
+.mc-slot.short { opacity: 0.5; }
+
+.mc-count {
+  right: 3px;
+  bottom: 1px;
+  font-size: 11px;
+  font-weight: 700;
   text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
 }
 
-/* 悬停提示：物品名 + 数量 + 当前可用的操作 */
-.inv-tooltip {
-  position: fixed;
-  display: none;
-  max-width: 210px;
-  padding: 5px 9px;
-  background: rgba(18, 15, 11, 0.95);
-  border: 1px solid #6b5c46;
-  border-radius: 4px;
-  color: #f0e6d2;
-  font-size: 12px;
-  line-height: 1.5;
-  pointer-events: none;
-  z-index: 31;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-}
-.inv-tooltip .tt-name { font-weight: 700; }
-.inv-tooltip .tt-sub { color: #a99c86; font-size: 11px; }
-
-/* 底部操作说明 */
-.inv-hintbar {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 11px;
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.42);
+.mc-need {
+  color: #ff7f74 !important;
 }
 
-/* 配方：可做数量 + 材料不足标红 */
+/* ---------- 合成行 ---------- */
+.mc-recipe {
+  gap: 7px;
+  padding: 7px 6px;
+  margin: 0 -6px;
+  border-bottom: none;
+  border-radius: 2px;
+}
+.mc-recipe:hover { background: rgba(255, 255, 255, 0.04); }
+
+.mc-arrow {
+  color: #c7a55f;
+  font-size: 14px;
+  opacity: 0.9;
+}
+
 .mc-amount {
-  margin-left: 6px;
-  margin-right: 6px;
+  margin-left: 4px;
+  margin-right: 4px;
   font-size: 11px;
-  color: #c9b18a;
+  letter-spacing: 0.5px;
+  color: #bfae90;
   white-space: nowrap;
 }
-.mc-recipe.locked .mc-amount { color: #8a8172; }
-.mc-need {
-  color: #e0645c !important;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.8);
+.mc-recipe.locked .mc-amount { color: #7e7565; }
+
+.mc-craft {
+  margin-left: auto;
+  padding: 6px 12px;
+  background: linear-gradient(#6d7a52, #4c5738);
+  border: 1px solid #1a2012;
+  border-radius: 2px;
+  color: #f0f6e2;
+  font-size: 11.5px;
+  letter-spacing: 1.5px;
+  font-family: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.3);
+  transition: background 0.12s ease;
 }
-.mc-slot.short { opacity: 0.55; }
+.mc-craft:hover:not(:disabled) { background: linear-gradient(#829065, #5b683f); }
+.mc-craft:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45); }
+.mc-craft:disabled {
+  background: linear-gradient(#4a4640, #3a3631);
+  color: rgba(255, 255, 255, 0.35);
+  border-color: #1c1915;
+  cursor: not-allowed;
+}
+
+/* ---------- 底部操作说明 ---------- */
+.inv-hintbar {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11px;
+  line-height: 1.75;
+  letter-spacing: 0.3px;
+  color: rgba(240, 230, 210, 0.38);
+}
+
+/* ---------- 光标持有堆 ---------- */
+.cursor-stack {
+  width: 44px;
+  height: 44px;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.6));
+}
+.cursor-stack .mc-icon svg { width: 36px; height: 36px; }
+.cursor-stack .mc-icon { font-size: 28px; }
+.cursor-stack .mc-count {
+  font-size: 12px;
+  font-weight: 700;
+  right: 0;
+  bottom: 0;
+}
+
+/* ---------- 悬停提示 ---------- */
+.inv-tooltip {
+  max-width: 220px;
+  padding: 6px 10px;
+  background: rgba(14, 12, 9, 0.96);
+  border: 1px solid #6f5c3c;
+  border-radius: 2px;
+  color: #f2e6cf;
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+.inv-tooltip .tt-name { font-weight: 700; letter-spacing: 0.5px; }
+.inv-tooltip .tt-sub { color: #a08f74; font-size: 11px; margin-top: 2px; }
