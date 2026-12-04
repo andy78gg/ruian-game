@@ -7,9 +7,11 @@ const YIELD = { wood: 2, stone: 2 };
 const TOOLS = {
   axe: { wood: 1 },
   stoneAxe: { wood: 2 },
+  machete: { wood: 2 },
   steelAxe: { wood: 3 },
   pickaxe: { stone: 1 },
   steelPick: { stone: 2 },
+  sledge: { stone: 2 },   // 大锤也能砸矿，力气和石镐差不多
   sickle: { berry: 2 },   // 数值即一次割下的浆果数量
 };
 
@@ -66,7 +68,7 @@ export function createGather({ camera, trees, rocks, berries, inventory, hotbar,
 
     if (resource === 'wood') {
       if (!tool || !tool.wood) {
-        onTip('砍树需要斧头（斧 / 石斧 / 钢斧）');
+        onTip('砍树需要斧头（斧 / 石斧 / 砍刀 / 钢斧）');
         return;
       }
       const p = obj.group.position.clone();
@@ -81,7 +83,7 @@ export function createGather({ camera, trees, rocks, berries, inventory, hotbar,
 
     if (resource === 'stone') {
       if (!tool || !tool.stone) {
-        onTip('挖矿需要镐（镐 / 钢镐）');
+        onTip('挖矿需要镐（镐 / 钢镐 / 大锤）');
         return;
       }
       const p = obj.group.position.clone();
