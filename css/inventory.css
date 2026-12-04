@@ -1,0 +1,108 @@
+/* 背包增强层：叠在 style.css 的 MC 方格基座上，只管新增的交互与浮层 */
+
+/* 顶部状态条 + 整理按钮 */
+.inv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.inv-stat {
+  font-size: 12px;
+  color: #c9b18a;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.inv-btn {
+  padding: 5px 12px;
+  background: #6f6f6f;
+  border: 2px solid;
+  border-color: #9a9a9a #373737 #373737 #9a9a9a;
+  color: #fff;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.inv-btn:hover { background: #8a8a8a; }
+.inv-btn:active { border-color: #373737 #9a9a9a #9a9a9a #373737; }
+
+/* 可交互槽位：指针手形 + 悬停提亮 + 悬停金边 */
+.mc-slot[data-area] { cursor: pointer; }
+.mc-slot[data-area]:hover {
+  background: #8f8f8f;
+  border-color: #bebebe #454545 #454545 #bebebe;
+}
+.mc-slot.over {
+  box-shadow: inset 0 0 0 2px #ffd34d, 0 0 8px rgba(255, 211, 77, 0.35);
+}
+.mc-slot .mc-icon { pointer-events: none; }
+
+/* 光标持有的那堆：跟手、带投影，不拦鼠标 */
+.cursor-stack {
+  position: fixed;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 30;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.55));
+}
+.cursor-stack .mc-icon { font-size: 26px; line-height: 1; display: flex; }
+.cursor-stack .mc-icon svg { width: 34px; height: 34px; }
+.cursor-stack .mc-count {
+  font-size: 13px;
+  text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+}
+
+/* 悬停提示：物品名 + 数量 + 当前可用的操作 */
+.inv-tooltip {
+  position: fixed;
+  display: none;
+  max-width: 210px;
+  padding: 5px 9px;
+  background: rgba(18, 15, 11, 0.95);
+  border: 1px solid #6b5c46;
+  border-radius: 4px;
+  color: #f0e6d2;
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+  z-index: 31;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.inv-tooltip .tt-name { font-weight: 700; }
+.inv-tooltip .tt-sub { color: #a99c86; font-size: 11px; }
+
+/* 底部操作说明 */
+.inv-hintbar {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* 配方：可做数量 + 材料不足标红 */
+.mc-amount {
+  margin-left: 6px;
+  margin-right: 6px;
+  font-size: 11px;
+  color: #c9b18a;
+  white-space: nowrap;
+}
+.mc-recipe.locked .mc-amount { color: #8a8172; }
+.mc-need {
+  color: #e0645c !important;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.8);
+}
+.mc-slot.short { opacity: 0.55; }
