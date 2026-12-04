@@ -101,7 +101,7 @@ function ensurePainted(group) {
   return group;
 }
 
-// 旋转成形：剖面 [半径, 高度] 绕 y 轴旋成，两端自动收口
+// 旋转成形：剖面 [半径, 高度] 绕 y 轴旋成；首尾半径都接近 0 时得到实心回转体
 function lathe(points, segments = 10) {
   const pts = points.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0002), y));
   return new THREE.LatheGeometry(pts, segments);
@@ -157,18 +157,23 @@ function wrapRing(r, y, mat = MAT.rope, tube = 0.0042) {
   return m;
 }
 
-// 镐头：直杆式双尖刃，尖到尖 30.4cm，中央拱起、两端收尖；
-// 柄从正中的镐眼穿过去，钢件骑在柄上，而不是浮在柄旁边。
+// 镐头：两端下勾的尖喙，中段抬高成脊，靠镐眼处最厚、往两头削薄；
+// 尖到尖 30.4cm，柄从正中的钢箍穿过去，看起来是“钢件骑在柄上”。
 function pickHeadGeometry() {
   const s = new THREE.Shape();
-  s.moveTo(-0.152, -0.026);
-  s.quadraticCurveTo(-0.122, 0.010, -0.078, 0.024);
-  s.quadraticCurveTo(-0.026, 0.044, 0.0, 0.047);
-  s.quadraticCurveTo(0.026, 0.044, 0.078, 0.024);
-  s.quadraticCurveTo(0.122, 0.010, 0.152, -0.026);
-  s.quadraticCurveTo(0.080, -0.037, 0.0, -0.046);
-  s.quadraticCurveTo(-0.080, -0.037, -0.152, -0.026);
-  return extrudeShape(s, 0.042, 12);
+  s.moveTo(0.152, -0.074);
+  s.quadraticCurveTo(0.114, -0.040, 0.078, -0.012);
+  s.quadraticCurveTo(0.044, 0.008, 0.028, 0.022);
+  s.lineTo(0.0, 0.030);
+  s.lineTo(-0.028, 0.022);
+  s.quadraticCurveTo(-0.044, 0.008, -0.078, -0.012);
+  s.quadraticCurveTo(-0.114, -0.040, -0.152, -0.074);
+  s.quadraticCurveTo(-0.104, -0.080, -0.056, -0.054);
+  s.quadraticCurveTo(-0.020, -0.044, 0.0, -0.042);
+  s.quadraticCurveTo(0.020, -0.044, 0.056, -0.054);
+  s.quadraticCurveTo(0.104, -0.080, 0.152, -0.074);
+  s.closePath();
+  return extrudeShape(s, 0.048, 14);
 }
 
 // 斧头：斧背 + 渐宽斧身 + 弧形刃口
@@ -199,24 +204,31 @@ function buildModel(type) {
 
   switch (type) {
     case 'pickaxe': {
-      const len = 0.58;
-      const handle = grain(mesh(handleGeometry(len, 0.026, 0.017), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.14, ao: 0.16 });
-      // 镐头中心压在柄顶下方 5.6cm：柄从镐眼正中穿过，顶端露出一截木头再顶一枚木楔
+      const len = 0.56;
+      const handle = grain(mesh(handleGeometry(len, 0.028, 0.018), MAT.wood, 0, 0, 0), HEX_WOOD, 11, { amount: 0.15, ao: 0.18 });
+      const butt = mesh(new THREE.SphereGeometry(0.030, 10, 8), MAT.woodDark, 0, -0.077, 0);
+      butt.scale.y = 0.72;
+      grain(butt, HEX_WOOD_DARK, 12, { amount: 0.12, ao: 0 });
+
+      // 镐头中心压在柄顶下方 4.8cm：柄从镐眼穿过去，顶端露一截木再加木楔
       const headPivot = new THREE.Group();
-      headPivot.position.set(0, len - 0.056, 0);
+      headPivot.position.set(0, len - 0.048, 0);
       headPivot.rotation.set(-0.16, 1.42, 0);
-      const headGeo = taperDepth(pickHeadGeometry(), 0.152, 0.5);
-      headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.16 }));
+      const headGeo = taperDepth(pickHeadGeometry(), 0.152, 0.72);
+      headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 14, { bright: 0.18 }));
+      // 镐眼：钢箍把柄夹在中间，不是浮在柄旁边
+      headPivot.add(mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.056, 12), MAT.metal, 0, 0, 0));
 
       const collar = mesh(
-        lathe([[0.014, 0], [0.0255, 0.01], [0.0255, 0.040], [0.014, 0.050]], 10),
+        lathe([[0.018, 0], [0.026, 0.008], [0.026, 0.032], [0.018, 0.042]], 10),
         MAT.metal,
-        0, len - 0.185, 0
+        0, len - 0.158, 0
       );
-      const wedge = grain(mesh(new THREE.BoxGeometry(0.026, 0.022, 0.026), MAT.woodDark, 0, len + 0.002, 0), HEX_WOOD_DARK, 13, { axis: 'y', amount: 0.1, ao: 0 });
-      const wrap = wrapRing(0.0222, len - 0.112);
-      g.add(handle, headPivot, collar, wedge, wrap);
-      for (const y of [-0.055, 0.0, 0.055]) g.add(wrapRing(0.0275, y));
+      const wedge = grain(mesh(new THREE.BoxGeometry(0.026, 0.020, 0.026), MAT.woodDark, 0, len + 0.001, 0), HEX_WOOD_DARK, 15, { axis: 'y', amount: 0.1, ao: 0 });
+      g.add(handle, headPivot, collar, wedge);
+      for (const y of [-0.06, -0.058 + 0.0016, 0.0, 0.055, len - 0.115]) {
+        if (y > -0.075) g.add(wrapRing(0.0285, y));
+      }
       break;
     }
     case 'axe': {
@@ -274,30 +286,47 @@ function buildModel(type) {
       break;
     }
     case 'shield': {
-      const board = grain(
-        mesh(
-          lathe([[0.225, -0.022], [0.235, -0.01], [0.235, 0.01], [0.225, 0.022]], 18),
-          MAT.wood,
-          0, 0, 0,
-          Math.PI / 2, 0, 0
-        ),
-        HEX_WOOD, 51, { axis: 'x', amount: 0.1, ao: 0 }
-      );
-      const rim = mesh(new THREE.TorusGeometry(0.232, 0.014, 6, 30), MAT.metal, 0, 0, 0);
-      const ribV = grain(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.022), MAT.woodDark, 0, 0, 0.03), HEX_WOOD_DARK, 52, { axis: 'y', amount: 0.1, ao: 0 });
-      const ribH = grain(mesh(new THREE.BoxGeometry(0.42, 0.05, 0.022), MAT.woodDark, 0, 0, 0.03), HEX_WOOD_DARK, 53, { axis: 'x', amount: 0.1, ao: 0 });
-      const boss = mesh(new THREE.SphereGeometry(0.06, 14, 10), MAT.metal, 0, 0, 0.036);
-      boss.scale.z = 0.45;
-      g.add(board, rim, ribV, ribH, boss);
+      // 实心木盘：剖面从背面中心铺到边沿再收到正面中心，旋转后是一块有厚度的圆盾，
+      // 不再是一圈中空的圆筒（之前看着“透明”就是这个原因）。
+      const pts = [
+        [0.0002, -0.028],
+        [0.090, -0.032],
+        [0.170, -0.028],
+        [0.212, -0.020],
+        [0.238, -0.006],
+        [0.238, 0.006],
+        [0.212, 0.018],
+        [0.170, 0.026],
+        [0.090, 0.030],
+        [0.0002, 0.034],
+      ];
+      const boardGeo = lathe(pts, 26);
+      // 木条拼板：沿正面高度分成几条，边沿压暗做出卷边
+      paint(boardGeo, (c, x, y, z) => {
+        const r = Math.hypot(x, z);
+        const band = 0.5 + 0.5 * Math.sin(z * 32 + 0.6);
+        const base = new THREE.Color(0x8a5a33);
+        c.copy(base).offsetHSL(0, 0, (band - 0.5) * 0.11 + (noise3(x * 5, y * 5, z * 5, 51) - 0.5) * 0.045);
+        if (r > 0.17) c.multiplyScalar(1 - (r - 0.17) * 0.85);
+      });
+      const board = new THREE.Mesh(boardGeo, MAT.wood);
+      board.rotation.x = Math.PI / 2;
+
+      const rim = mesh(new THREE.TorusGeometry(0.236, 0.015, 8, 34), MAT.metal, 0, 0, 0);
+      const boss = mesh(new THREE.SphereGeometry(0.075, 16, 12), MAT.metal, 0, 0, 0.026);
+      boss.scale.z = 0.42;
+      const bossRing = mesh(new THREE.TorusGeometry(0.078, 0.009, 6, 24), MAT.metalBright, 0, 0, 0.024);
+      g.add(board, rim, boss, bossRing);
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
         const rivet = mesh(
-          new THREE.SphereGeometry(0.014, 8, 6),
+          new THREE.SphereGeometry(0.016, 8, 6),
           MAT.metal,
-          Math.cos(ang) * 0.2,
-          Math.sin(ang) * 0.2,
-          0.024
+          Math.cos(ang) * 0.202,
+          Math.sin(ang) * 0.202,
+          0.020
         );
+        rivet.scale.z = 0.6;
         g.add(rivet);
       }
       break;
@@ -337,12 +366,12 @@ function buildModel(type) {
   return ensurePainted(g);
 }
 
-// 每件工具一套自己的动作：镐是自上而下劈，斧是斜向抡，矛是直刺，盾是前顶，食物抬到嘴边啃。
-// kind 决定曲线，dur 是整段动作时长（秒）——矛快、斧慢，手感才对得上重量。
+// 每件工具一套动作：镐与斧一样是自上而下的劈（你说斧头跟镐一样就行），
+// 矛是直刺，盾是前顶，食物抬到嘴边啃。dur 是整段时长，斧比镐略慢一点。
 const ACTIONS = {
   pickaxe: { kind: 'chop', dur: 0.55 },
-  axe: { kind: 'slash', dur: 0.62 },
-  steelAxe: { kind: 'slash', dur: 0.62 },
+  axe: { kind: 'chop', dur: 0.6 },
+  steelAxe: { kind: 'chop', dur: 0.6 },
   spear: { kind: 'thrust', dur: 0.45 },
   shield: { kind: 'bash', dur: 0.42 },
   food: { kind: 'eat', dur: 1.0 },
@@ -356,7 +385,7 @@ function actionOffsets(kind, t) {
   const o = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0 };
 
   if (kind === 'chop') {
-    // 抬镐蓄力 → 加速下劈 → 触面反震 → 缓入归位
+    // 抬起来蓄力 → 加速下劈 → 触面反震 → 缓入归位
     const lift = kf(t, [[0, 0], [0.26, 1, 'out'], [0.62, 1], [1, 0, 'out']]);
     const chop = kf(t, [[0, 0], [0.26, 0], [0.52, 1, 'in'], [1, 0, 'out']]);
     o.rx = lift * 0.42 - chop * 1.02;
@@ -371,22 +400,6 @@ function actionOffsets(kind, t) {
       o.rx += kick * 0.045;
       o.rz += kick * 0.020;
       o.py += kick * 0.020;
-    }
-  } else if (kind === 'slash') {
-    // 斧：先向右后翻起来（绕横滚），再斜着从左上方劈到右下方，横穿身体中线
-    const lift = kf(t, [[0, 0], [0.28, 1, 'out'], [0.60, 1], [1, 0, 'out']]);
-    const chop = kf(t, [[0, 0], [0.28, 0], [0.54, 1, 'in'], [1, 0, 'out']]);
-    o.rz = lift * 0.72 - chop * 1.05;
-    o.ry = -lift * 0.36 + chop * 0.44;
-    o.rx = lift * 0.20 - chop * 0.34;
-    o.px = lift * 0.055 - chop * 0.10;
-    o.py = lift * 0.060 - chop * 0.095;
-    o.pz = chop * 0.055;
-    if (t > 0.54) {
-      const age = t - 0.54;
-      const kick = Math.sin(age * 120) * Math.exp(-age * 50);
-      o.rx += kick * 0.030;
-      o.rz += kick * 0.045;
     }
   } else if (kind === 'thrust') {
     // 矛：后拉蓄力 → 直线前刺 → 回抽。全程几乎不转，只有末端一下子把柄放平
@@ -414,14 +427,13 @@ function actionOffsets(kind, t) {
     o.rx = rear * 0.12 - hit * 0.26;
     o.rz = hit * 0.10;
   } else if (kind === 'eat') {
-    // 食物：抬到嘴边 → 咬一口 → 嚼两下 → 放回。整段不停回勾，看起来是真在吃
+    // 食物：抬到嘴边 → 咬一口 → 嚼两下 → 放回
     const up = kf(t, [[0, 0], [0.22, 1, 'out'], [0.80, 1], [1, 0, 'in']]);
     o.rx = up * 0.58;
     o.rz = up * 0.12;
     o.px = -up * 0.16;
     o.py = up * 0.13;
     o.pz = -up * 0.10;
-    // 咬与嚼：0.30 咬一下，之后小幅高频咀嚼
     if (t > 0.28) {
       const bite = kf(t, [[0.28, 0], [0.36, 1, 'in'], [0.48, 0]]);
       o.rx += bite * 0.16;
@@ -478,7 +490,7 @@ const SCALE = {
   axe: 0.9,
   steelAxe: 0.9,
   spear: 0.94,
-  shield: 0.92,
+  shield: 0.8,
   food: 0.9,
   berry: 0.92,
   torch: 0.95,
@@ -554,7 +566,7 @@ export function createHeld(camera) {
     grip.add(current);
   }
 
-  // 按物品型号出手；食物/浆果走吃，矛走刺，斧走抡，镐走劈，盾走顶
+  // 按物品型号出手：镐/斧劈，矛刺，盾顶，食物啃
   function triggerAction(model) {
     const spec = ACTIONS[model] || ACTIONS[currentModel] || ACTIONS.default;
     if (spec.kind === 'none') return;
