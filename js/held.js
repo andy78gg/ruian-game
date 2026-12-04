@@ -24,6 +24,7 @@ const MAT = {
   leaf: new THREE.MeshStandardMaterial({ color: 0x4c8a3a, roughness: 1, metalness: 0 }),
   skin: new THREE.MeshStandardMaterial({ color: 0xbb8055, roughness: 0.74, metalness: 0 }),
   sleeve: new THREE.MeshStandardMaterial({ color: 0x4d5967, roughness: 0.95, metalness: 0 }),
+  leather: new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.95, metalness: 0 }),
 };
 
 const HEX_WOOD = 0x8a5a33;
@@ -198,6 +199,46 @@ function spearHeadGeometry() {
   return geo;
 }
 
+// 剑身：细长菱形截面、带剑尖；厚度向刃线收薄
+function swordBladeGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.027, 0);
+  s.lineTo(0.027, 0);
+  s.lineTo(0.027, 0.545);
+  s.quadraticCurveTo(0.017, 0.60, 0.0, 0.635);
+  s.quadraticCurveTo(-0.017, 0.60, -0.027, 0.545);
+  s.closePath();
+  const geo = extrudeShape(s, 0.014, 8);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.min(1, Math.abs(pos.getX(i)) / 0.027);
+    pos.setZ(i, pos.getZ(i) * (1 - 0.55 * k * k));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 钢矛头：比石矛更长的柳叶刃
+function steelSpearHeadGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.036, 0);
+  s.quadraticCurveTo(-0.050, 0.07, -0.030, 0.17);
+  s.quadraticCurveTo(-0.014, 0.25, 0, 0.31);
+  s.quadraticCurveTo(0.014, 0.25, 0.030, 0.17);
+  s.quadraticCurveTo(0.050, 0.07, 0.036, 0);
+  s.closePath();
+  const geo = extrudeShape(s, 0.016, 12);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const k = Math.min(1, Math.abs(pos.getX(i)) / 0.050);
+    pos.setZ(i, pos.getZ(i) * (1 - 0.7 * k * k));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // 用基础几何 + 旋转/挤压成形拼装手持模型
 function buildModel(type) {
   const g = new THREE.Group();
@@ -226,9 +267,26 @@ function buildModel(type) {
       );
       const wedge = grain(mesh(new THREE.BoxGeometry(0.026, 0.020, 0.026), MAT.woodDark, 0, len + 0.001, 0), HEX_WOOD_DARK, 15, { axis: 'y', amount: 0.1, ao: 0 });
       g.add(handle, headPivot, collar, wedge);
-      for (const y of [-0.06, -0.058 + 0.0016, 0.0, 0.055, len - 0.115]) {
+      for (const y of [-0.06, -0.0584, 0.0, 0.055, len - 0.115]) {
         if (y > -0.075) g.add(wrapRing(0.0285, y));
       }
+      break;
+    }
+    case 'steelPick': {
+      // 钢镐：同结构但柄更深色、镐头略长、钢箍做成两道
+      const len = 0.58;
+      const handle = grain(mesh(handleGeometry(len, 0.028, 0.019), MAT.woodDark, 0, 0, 0), 0x63401f, 81, { amount: 0.12, ao: 0.2 });
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, len - 0.050, 0);
+      headPivot.rotation.set(-0.16, 1.42, 0);
+      const geo = taperDepth(pickHeadGeometry(), 0.152, 0.78);
+      geo.scale(1.06, 1.0, 1.0);
+      headPivot.add(steelEdge(new THREE.Mesh(geo, MAT.steel), 0xd8e0ea, 82, { bright: 0.2 }));
+      headPivot.add(mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.050, 12), MAT.metalBright, 0, 0, 0));
+      const collar = mesh(lathe([[0.019, 0], [0.027, 0.008], [0.027, 0.026], [0.019, 0.034]], 10), MAT.metalBright, 0, len - 0.152, 0);
+      const wedge = mesh(new THREE.BoxGeometry(0.028, 0.018, 0.028), MAT.metal, 0, len + 0.002, 0);
+      g.add(handle, headPivot, collar, wedge);
+      for (const y of [-0.06, 0.02]) g.add(wrapRing(0.0285, y, MAT.rope));
       break;
     }
     case 'axe': {
@@ -246,6 +304,27 @@ function buildModel(type) {
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
       break;
     }
+    case 'stoneAxe': {
+      // 石斧：木柄 + 绑在柄上的梯形石刃，靠两道绳环捆紧
+      const len = 0.64;
+      const handle = grain(mesh(handleGeometry(len, 0.025, 0.021), MAT.wood, 0, 0, 0), HEX_WOOD, 91, { amount: 0.14, ao: 0.16 });
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, len - 0.088, 0);
+      headPivot.rotation.set(0.04, 1.3, 0);
+      const stone = grain(
+        new THREE.Mesh(taperDepth(axeHeadGeometry(), 0.18, 0.62), MAT.stone),
+        0x8e908c, 92, { amount: 0.16, freq: 10, ao: 0.1 }
+      );
+      stone.scale.set(0.9, 1.06, 1.15);
+      headPivot.add(stone);
+      for (const x of [-0.045, 0.012]) {
+        const lash = mesh(new THREE.TorusGeometry(0.040, 0.0065, 5, 10), MAT.rope, x, 0, 0, 0, Math.PI / 2, 0);
+        headPivot.add(lash);
+      }
+      g.add(handle, headPivot);
+      for (const y of [-0.062, 0.0, 0.06]) g.add(wrapRing(0.0265, y));
+      break;
+    }
     case 'steelAxe': {
       const len = 0.7;
       const handle = grain(mesh(handleGeometry(len, 0.025, 0.022), MAT.woodDark, 0, 0, 0), 0x6a4326, 31, { amount: 0.12, ao: 0.18 });
@@ -260,6 +339,59 @@ function buildModel(type) {
       }
       g.add(handle, headPivot, wedge, guard);
       for (const y of [-0.045, 0.02]) g.add(wrapRing(0.0265, y));
+      break;
+    }
+    case 'sword': {
+      // 铁剑：菱形剑身 + 十字护手 + 短柄与剑首
+      const blade = steelEdge(new THREE.Mesh(swordBladeGeometry(), MAT.steel), 0xdfe7f0, 101, { bright: 0.14 });
+      blade.position.y = 0.0;
+      const guard = grain(mesh(new THREE.BoxGeometry(0.155, 0.022, 0.032), MAT.metal, 0, -0.006, 0), 0xb0b8c0, 102, { axis: 'x', amount: 0.1, ao: 0 });
+      const grip = mesh(new THREE.CylinderGeometry(0.017, 0.015, 0.115, 8), MAT.leather, 0, -0.072, 0);
+      const pommel = mesh(new THREE.SphereGeometry(0.024, 10, 8), MAT.metal, 0, -0.136, 0);
+      pommel.scale.y = 0.75;
+      for (const y of [-0.036, -0.058, -0.080]) g.add(wrapRing(0.0165, y, MAT.rope, 0.0032));
+      g.add(blade, guard, grip, pommel);
+      break;
+    }
+    case 'steelSpear': {
+      // 钢矛：细杆 + 柳叶钢头 + 铁箍
+      const len = 1.02;
+      const shaft = grain(mesh(handleGeometry(len, 0.018, 0.014), MAT.woodDark, 0, 0, 0), 0x6a4326, 111, { amount: 0.12, ao: 0.12 });
+      const head = steelEdge(new THREE.Mesh(steelSpearHeadGeometry(), MAT.steel), 0xdfe7f0, 112, { bright: 0.2 });
+      head.position.y = len - 0.245;
+      const ferrule = mesh(new THREE.CylinderGeometry(0.019, 0.017, 0.045, 8), MAT.metalBright, 0, len - 0.262, 0);
+      const ferrule2 = mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.012, 8), MAT.metal, 0, len - 0.34, 0);
+      const butt = mesh(new THREE.ConeGeometry(0.016, 0.05, 6), MAT.metal, 0, -0.10, 0, Math.PI, 0, 0);
+      g.add(shaft, head, ferrule, ferrule2, butt);
+      break;
+    }
+    case 'sickle': {
+      // 镰刀：短木柄 + 弯月石刃
+      const len = 0.32;
+      const handle = grain(mesh(handleGeometry(len, 0.024, 0.018), MAT.wood, 0, 0, 0), HEX_WOOD, 121, { amount: 0.14, ao: 0.16 });
+      const blade = new THREE.TorusGeometry(0.125, 0.014, 6, 16, 2.2);
+      const bladeMesh = grain(new THREE.Mesh(blade, MAT.stone), 0x93958f, 122, { amount: 0.14, freq: 8, ao: 0 });
+      bladeMesh.position.set(0.012, len + 0.02, 0);
+      bladeMesh.rotation.set(0, 0, 2.15);
+      bladeMesh.scale.set(1, 1, 0.75);
+      const tip = mesh(new THREE.ConeGeometry(0.013, 0.05, 5), MAT.stone, -0.10, len + 0.11, 0, 0, 0, -0.7);
+      const collar = mesh(new THREE.CylinderGeometry(0.022, 0.020, 0.026, 8), MAT.rope, 0, len - 0.012, 0);
+      g.add(handle, bladeMesh, tip, collar);
+      break;
+    }
+    case 'hammer': {
+      // 锤子：木柄 + 横置铁锤头，一头平头一面小冠
+      const len = 0.52;
+      const handle = grain(mesh(handleGeometry(len, 0.026, 0.021), MAT.wood, 0, 0, 0), HEX_WOOD, 131, { amount: 0.14, ao: 0.16 });
+      const block = grain(
+        mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.155, 10), MAT.metal, 0, len - 0.046, 0, 0, 0, Math.PI / 2),
+        0xa8b0ba, 132, { axis: 'x', amount: 0.12, ao: 0.1 }
+      );
+      const claw = mesh(new THREE.BoxGeometry(0.02, 0.042, 0.052), MAT.metalBright, -0.008, len - 0.030, 0);
+      const collar = mesh(new THREE.CylinderGeometry(0.030, 0.028, 0.02, 10), MAT.metal, 0, len - 0.105, 0);
+      const wedge = grain(mesh(new THREE.BoxGeometry(0.024, 0.018, 0.024), MAT.woodDark, 0, len - 0.014, 0), HEX_WOOD_DARK, 133, { amount: 0.1, ao: 0 });
+      g.add(handle, block, claw, collar, wedge);
+      for (const y of [-0.05, 0.03]) g.add(wrapRing(0.0265, y));
       break;
     }
     case 'spear': {
@@ -366,13 +498,19 @@ function buildModel(type) {
   return ensurePainted(g);
 }
 
-// 每件工具一套动作：镐与斧一样是自上而下的劈（你说斧头跟镐一样就行），
-// 矛是直刺，盾是前顶，食物抬到嘴边啃。dur 是整段时长，斧比镐略慢一点。
+// 每件工具一套动作：镐斧一家自上而下劈，剑横扫、镰刀扫割、鎚子钝击，
+// 矛直刺，盾前顶，食物抬到嘴边瞻。dur 是整段时长。
 const ACTIONS = {
   pickaxe: { kind: 'chop', dur: 0.55 },
+  steelPick: { kind: 'chop', dur: 0.52 },
   axe: { kind: 'chop', dur: 0.6 },
-  steelAxe: { kind: 'chop', dur: 0.6 },
+  stoneAxe: { kind: 'chop', dur: 0.62 },
+  steelAxe: { kind: 'chop', dur: 0.58 },
+  hammer: { kind: 'smash', dur: 0.66 },
   spear: { kind: 'thrust', dur: 0.45 },
+  steelSpear: { kind: 'thrust', dur: 0.44 },
+  sword: { kind: 'slash', dur: 0.5 },
+  sickle: { kind: 'sweep', dur: 0.5 },
   shield: { kind: 'bash', dur: 0.42 },
   food: { kind: 'eat', dur: 1.0 },
   berry: { kind: 'eat', dur: 0.8 },
@@ -401,8 +539,16 @@ function actionOffsets(kind, t) {
       o.rz += kick * 0.020;
       o.py += kick * 0.020;
     }
+  } else if (kind === 'smash') {
+    // 鎚子：抬得低、落得重，落点后几乎不弹（纯砸下去）
+    const lift = kf(t, [[0, 0], [0.30, 1, 'out'], [0.66, 1], [1, 0, 'out']]);
+    const drop = kf(t, [[0, 0], [0.30, 0], [0.56, 1, 'in'], [1, 0, 'out']]);
+    o.rx = lift * 0.30 - drop * 0.88;
+    o.rz = drop * 0.08 - lift * 0.04;
+    o.px = lift * 0.02 - drop * 0.04;
+    o.py = lift * 0.05 - drop * 0.14;
+    o.pz = -lift * 0.01 + drop * 0.12;
   } else if (kind === 'thrust') {
-    // 矛：后拉蓄力 → 直线前刺 → 回抽。全程几乎不转，只有末端一下子把柄放平
     const pull = kf(t, [[0, 0], [0.30, 1, 'out'], [0.55, 0], [1, 0, 'out']]);
     const push = kf(t, [[0, 0], [0.30, 0], [0.52, 1, 'in'], [0.62, 1], [1, 0, 'out']]);
     o.pz = pull * 0.14 - push * 0.32;
@@ -417,8 +563,27 @@ function actionOffsets(kind, t) {
       o.pz += kick * 0.02;
       o.rx += kick * 0.02;
     }
+  } else if (kind === 'slash') {
+    // 剑：右上拉后引 → 向左下斜斩
+    const wind = kf(t, [[0, 0], [0.28, 1, 'out'], [0.58, 0], [1, 0, 'out']]);
+    const cut = kf(t, [[0, 0], [0.28, 0], [0.48, 1, 'in'], [1, 0, 'out']]);
+    o.ry = wind * -0.60 + cut * 1.30;
+    o.rz = wind * -0.38 + cut * 0.62;
+    o.rx = cut * 0.16 - wind * 0.06;
+    o.px = wind * 0.05 - cut * 0.15;
+    o.py = cut * 0.02;
+    o.pz = -cut * 0.08;
+  } else if (kind === 'sweep') {
+    // 镰刀：压得很低，从右往左大范围扫割
+    const wind = kf(t, [[0, 0], [0.32, 1, 'out'], [0.6, 0], [1, 0, 'out']]);
+    const cut = kf(t, [[0, 0], [0.32, 0], [0.5, 1, 'in'], [1, 0, 'out']]);
+    o.ry = wind * -0.85 + cut * 1.55;
+    o.rz = wind * -0.30 + cut * 0.30;
+    o.rx = -0.18 + cut * 0.10;
+    o.px = wind * 0.03 - cut * 0.18;
+    o.py = -cut * 0.10;
+    o.pz = -cut * 0.04;
   } else if (kind === 'bash') {
-    // 盾：先收臂，再整体往前顶一下，盾面始终朝着镜头
     const rear = kf(t, [[0, 0], [0.30, 1, 'out'], [1, 0, 'out']]);
     const hit = kf(t, [[0, 0], [0.30, 0], [0.52, 1, 'in'], [1, 0, 'out']]);
     o.pz = rear * 0.08 - hit * 0.20;
@@ -427,7 +592,6 @@ function actionOffsets(kind, t) {
     o.rx = rear * 0.12 - hit * 0.26;
     o.rz = hit * 0.10;
   } else if (kind === 'eat') {
-    // 食物：抬到嘴边 → 咬一口 → 嚼两下 → 放回
     const up = kf(t, [[0, 0], [0.22, 1, 'out'], [0.80, 1], [1, 0, 'in']]);
     o.rx = up * 0.58;
     o.rz = up * 0.12;
@@ -453,9 +617,15 @@ function actionOffsets(kind, t) {
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
 const TILT = {
   pickaxe: -0.74,
+  steelPick: -0.74,
   axe: -0.68,
+  stoneAxe: -0.68,
   steelAxe: -0.68,
+  hammer: -0.82,
   spear: -1.32,
+  steelSpear: -1.32,
+  sword: -1.04,
+  sickle: -0.96,
   shield: 0,
   food: -0.7,
   berry: -0.7,
@@ -464,9 +634,15 @@ const TILT = {
 
 const ROLL = {
   pickaxe: 0.04,
+  steelPick: 0.04,
   axe: 0.04,
+  stoneAxe: 0.04,
   steelAxe: 0.04,
+  hammer: 0.03,
   spear: 0,
+  steelSpear: 0,
+  sword: 0,
+  sickle: 0.02,
   shield: 0,
   food: 0,
   berry: 0,
@@ -476,9 +652,15 @@ const ROLL = {
 // 偏航内拐：绕握持点把工具前端向准星收；镐/斧多拐，矛保持自然前伸。
 const YAW = {
   pickaxe: 0.34,
+  steelPick: 0.34,
   axe: 0.3,
+  stoneAxe: 0.3,
   steelAxe: 0.3,
+  hammer: 0.28,
   spear: 0.12,
+  steelSpear: 0.12,
+  sword: 0.22,
+  sickle: 0.1,
   shield: 0,
   food: 0.12,
   berry: 0.12,
@@ -487,9 +669,15 @@ const YAW = {
 
 const SCALE = {
   pickaxe: 0.88,
+  steelPick: 0.88,
   axe: 0.9,
+  stoneAxe: 0.9,
   steelAxe: 0.9,
+  hammer: 0.86,
   spear: 0.94,
+  steelSpear: 0.94,
+  sword: 0.92,
+  sickle: 0.9,
   shield: 0.8,
   food: 0.9,
   berry: 0.92,
@@ -543,6 +731,11 @@ export function createHeld(camera) {
   const arm = buildArm();
   grip.add(arm);
 
+  // 火把自带暖光：切到火把时点亮一盏小点光，切走就关掉
+  const torchLight = new THREE.PointLight(0xffb15a, 0, 9, 2);
+  torchLight.position.set(0.16, -0.02, -0.30);
+  camera.add(torchLight);
+
   let current = null;
   let currentModel = null;
   let actionT = -1;          // -1 表示没在动作，0..1 是进度
@@ -555,6 +748,7 @@ export function createHeld(camera) {
   function setItem(item) {
     if (current) { grip.remove(current); current = null; }
     currentModel = item ? item.model : null;
+    torchLight.intensity = currentModel === 'torch' ? 1.7 : 0;
     if (!item) return;
     current = buildModel(item.model);
     current.position.y = item.model === 'shield' || item.model === 'food' || item.model === 'berry' ? 0.06 : 0.01;
@@ -566,7 +760,7 @@ export function createHeld(camera) {
     grip.add(current);
   }
 
-  // 按物品型号出手：镐/斧劈，矛刺，盾顶，食物啃
+  // 按物品型号出手：镐/斧劈，剑斩，镰刀扫，鎚子砸，矛刺，盾顶，食物瞻
   function triggerAction(model) {
     const spec = ACTIONS[model] || ACTIONS[currentModel] || ACTIONS.default;
     if (spec.kind === 'none') return;
@@ -616,6 +810,11 @@ export function createHeld(camera) {
 
     holder.position.set(px, py, pz);
     holder.rotation.set(rx, ry, rz);
+
+    // 火苗跳动
+    if (torchLight.intensity > 0) {
+      torchLight.intensity = 1.7 + Math.sin(idleTime * 11) * 0.35 + Math.sin(idleTime * 23) * 0.15;
+    }
   }
 
   return { setItem, triggerSwing, triggerAction, update, _holder: holder };
