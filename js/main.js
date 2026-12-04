@@ -11,11 +11,10 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v33：镐头拉长 + 挥砍四段动画
-import { createHeld } from './held.js?v=33';
+// v34：每件工具独立动作（镐劈/斧抡/矛刺/盾顶/食物啃）
+import { createHeld } from './held.js?v=34';
 import { createInventory } from './inventory.js?v=27';
 import { createGather } from './gather.js?v=27';
-// v29：敌人换成有四肢的兽形模型，水面加深度分层与岸边浪花
 import { createBuilding } from './building.js?v=28';
 import { createEnemies } from './enemies.js?v=29';
 import { createParticles } from './particles.js?v=27';
@@ -31,7 +30,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x9fc8e8, 26, 155);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 600);
 
-// 渲染像素比：以真实设备像素比为基准，最高 2 倍、最低 0.85 倍，运行中自动调节。
+// 渲染像素比：最高 2 倍、最低 0.85 倍，运行中自动调节
 const PR_CAP = 2;
 const PR_FLOOR = 0.85;
 let PR = Math.min(Math.max(devicePixelRatio, 1.25), PR_CAP);
@@ -46,20 +45,14 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 scene.add(camera);
 
-// ---------- 后处理：Bloom 辉光 ----------
+// ---------- 后处理 ----------
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(innerWidth, innerHeight),
-  0.55,
-  0.4,
-  0.85
-);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.4, 0.85);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 composer.setPixelRatio(PR);
 
-// 统一改分辨率：主渲染器与后处理管线必须同步
 function applyPixelRatio(p) {
   PR = THREE.MathUtils.clamp(p, PR_FLOOR, PR_CAP);
   renderer.setPixelRatio(PR);
@@ -71,14 +64,12 @@ function applyPixelRatio(p) {
 // ---------- 光照 ----------
 const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x5a6b45, 0.85);
 scene.add(hemi);
-
 const ambient = new THREE.AmbientLight(0x3a4250, 0.25);
 scene.add(ambient);
 
 const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
 sun.position.set(30, 45, 20);
 sun.castShadow = true;
-// 阴影贴图 2048：比 4096 少 4 倍像素，软阴影靠 PCF 模糊，肉眼差别很小
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -40;
 sun.shadow.camera.right = 40;
@@ -89,7 +80,6 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 4;
 scene.add(sun);
-// 阴影相机跟随玩家时需要一个在场景内的 target，否则矩阵不更新
 sun.target.position.set(0, 0, 0);
 scene.add(sun.target);
 const sunDirWorld = new THREE.Vector3();
@@ -113,7 +103,6 @@ scene.add(water.group);
 const flowers = buildFlowers(heightAt);
 scene.add(flowers);
 
-// 草木、花、石头这类小件不进阴影贴图，省掉上千次 draw call
 for (const grp of [grass.group, flowers, scatter, water.group, berries.group]) {
   grp.traverse((o) => {
     if (o.isMesh) o.castShadow = false;
@@ -174,6 +163,7 @@ function tryEat() {
     showTip('没有食物了');
     return;
   }
+  held.triggerAction(item.model);   // 抬到嘴边、咬、嚼，和实际消耗同帧开始
   item.count -= 1;
   survival.eat();
   hotbar.refresh();
@@ -204,18 +194,10 @@ function updateHUD() {
   }
 }
 
-// ---------- 玩家（第一人称） ----------
+// ---------- 玩家 ----------
 const GRAVITY = 20;
 const JUMP_SPEED = 7.5;
-const player = {
-  x: 0,
-  z: 0,
-  y: heightAt(0, 0),
-  yaw: 0,
-  pitch: 0,
-  vy: 0,
-  onGround: true,
-};
+const player = { x: 0, z: 0, y: heightAt(0, 0), yaw: 0, pitch: 0, vy: 0, onGround: true };
 const vel = { x: 0, z: 0 };
 camera.position.set(0, player.y + EYE_HEIGHT, 0);
 
@@ -240,7 +222,7 @@ let dead = false;
 let deathTimer = 0;
 const deathScreen = document.getElementById('death-screen');
 
-// ---------- 实体碰撞 ----------
+// ---------- 碰撞 ----------
 const PLAYER_RADIUS = 0.35;
 
 function resolveCollisions() {
@@ -344,11 +326,15 @@ let locked = false;
 canvas.addEventListener('click', () => { audio.ensure(); canvas.requestPointerLock(); });
 canvas.addEventListener('mousedown', (e) => {
   if (!locked) return;
+  const item = hotbar.getItem(hotbar.state.selected);
+  const edible = item && (item.model === 'food' || item.model === 'berry');
   if (e.button === 0) {
-    held.triggerSwing();
+    // 手里拿着食物时左键也是吃，免得非要记得右键
+    if (edible && !building.buildMode) { tryEat(); return; }
+    held.triggerAction(item ? item.model : null);
     audio.play('swing');
     if (building.buildMode) building.place(player);
-    else if (!enemies.tryHit(camera, hotbar.getItem(hotbar.state.selected))) gather.tryHit();
+    else if (!enemies.tryHit(camera, item)) gather.tryHit();
   } else if (e.button === 2) {
     if (building.buildMode) building.removeAt(camera);
     else tryEat();
@@ -376,7 +362,7 @@ let bobAmp = 0;
 let landDip = 0;
 let breathTimer = 0;
 
-// ---------- 自适应画质：按实际帧耗自动升降分辨率 ----------
+// ---------- 自适应画质 ----------
 let frameAcc = 0;
 let frameCnt = 0;
 let qualityCool = 0;
