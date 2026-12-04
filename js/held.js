@@ -157,16 +157,16 @@ function wrapRing(r, y, mat = MAT.rope, tube = 0.0042) {
   return m;
 }
 
-// 镐头：直杆式双尖刃，从 24cm 拉长到 30.4cm，中央拱起、两端收尖；
+// 镐头：直杆式双尖刃，尖到尖 30.4cm，中央拱起、两端收尖；
 // 柄从正中的镐眼穿过去，钢件骑在柄上，而不是浮在柄旁边。
 function pickHeadGeometry() {
   const s = new THREE.Shape();
-  s.moveTo(-0.152, -0.026);                          // 左尖
+  s.moveTo(-0.152, -0.026);
   s.quadraticCurveTo(-0.122, 0.010, -0.078, 0.024);
-  s.quadraticCurveTo(-0.026, 0.044, 0.0, 0.047);     // 中央拱起（镐眼处最厚）
+  s.quadraticCurveTo(-0.026, 0.044, 0.0, 0.047);
   s.quadraticCurveTo(0.026, 0.044, 0.078, 0.024);
-  s.quadraticCurveTo(0.122, 0.010, 0.152, -0.026);   // 右尖
-  s.quadraticCurveTo(0.080, -0.037, 0.0, -0.046);    // 下缘微弧
+  s.quadraticCurveTo(0.122, 0.010, 0.152, -0.026);
+  s.quadraticCurveTo(0.080, -0.037, 0.0, -0.046);
   s.quadraticCurveTo(-0.080, -0.037, -0.152, -0.026);
   return extrudeShape(s, 0.042, 12);
 }
@@ -204,18 +204,15 @@ function buildModel(type) {
       // 镐头中心压在柄顶下方 5.6cm：柄从镐眼正中穿过，顶端露出一截木头再顶一枚木楔
       const headPivot = new THREE.Group();
       headPivot.position.set(0, len - 0.056, 0);
-      // 角度沿用已确认的那一版（-0.16 / 1.42）：两端尖顺着前后方向指出去，对着准星
       headPivot.rotation.set(-0.16, 1.42, 0);
       const headGeo = taperDepth(pickHeadGeometry(), 0.152, 0.5);
       headPivot.add(steelEdge(new THREE.Mesh(headGeo, MAT.steel), 0x9fa8b4, 12, { bright: 0.16 }));
 
-      // 镐颈铁箍：柄身到镐头之间的过渡环
       const collar = mesh(
         lathe([[0.014, 0], [0.0255, 0.01], [0.0255, 0.040], [0.014, 0.050]], 10),
         MAT.metal,
         0, len - 0.185, 0
       );
-      // 柄顶的木楔，撑紧镐眼；镐眼下沿缠一圈绳，从钢件过渡回木柄
       const wedge = grain(mesh(new THREE.BoxGeometry(0.026, 0.022, 0.026), MAT.woodDark, 0, len + 0.002, 0), HEX_WOOD_DARK, 13, { axis: 'y', amount: 0.1, ao: 0 });
       const wrap = wrapRing(0.0222, len - 0.112);
       g.add(handle, headPivot, collar, wedge, wrap);
@@ -340,6 +337,107 @@ function buildModel(type) {
   return ensurePainted(g);
 }
 
+// 每件工具一套自己的动作：镐是自上而下劈，斧是斜向抡，矛是直刺，盾是前顶，食物抬到嘴边啃。
+// kind 决定曲线，dur 是整段动作时长（秒）——矛快、斧慢，手感才对得上重量。
+const ACTIONS = {
+  pickaxe: { kind: 'chop', dur: 0.55 },
+  axe: { kind: 'slash', dur: 0.62 },
+  steelAxe: { kind: 'slash', dur: 0.62 },
+  spear: { kind: 'thrust', dur: 0.45 },
+  shield: { kind: 'bash', dur: 0.42 },
+  food: { kind: 'eat', dur: 1.0 },
+  berry: { kind: 'eat', dur: 0.8 },
+  torch: { kind: 'none', dur: 0.4 },
+  default: { kind: 'chop', dur: 0.5 },
+};
+
+// 按动作类型返回姿态偏移（相对待机/步伐基础姿态）
+function actionOffsets(kind, t) {
+  const o = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0 };
+
+  if (kind === 'chop') {
+    // 抬镐蓄力 → 加速下劈 → 触面反震 → 缓入归位
+    const lift = kf(t, [[0, 0], [0.26, 1, 'out'], [0.62, 1], [1, 0, 'out']]);
+    const chop = kf(t, [[0, 0], [0.26, 0], [0.52, 1, 'in'], [1, 0, 'out']]);
+    o.rx = lift * 0.42 - chop * 1.02;
+    o.rz = chop * 0.16 - lift * 0.05;
+    o.ry = chop * 0.10;
+    o.px = lift * 0.030 - chop * 0.055;
+    o.py = lift * 0.035 - chop * 0.115;
+    o.pz = -lift * 0.020 + chop * 0.110;
+    if (t > 0.52) {
+      const age = t - 0.52;
+      const kick = Math.sin(age * 130) * Math.exp(-age * 55);
+      o.rx += kick * 0.045;
+      o.rz += kick * 0.020;
+      o.py += kick * 0.020;
+    }
+  } else if (kind === 'slash') {
+    // 斧：先向右后翻起来（绕横滚），再斜着从左上方劈到右下方，横穿身体中线
+    const lift = kf(t, [[0, 0], [0.28, 1, 'out'], [0.60, 1], [1, 0, 'out']]);
+    const chop = kf(t, [[0, 0], [0.28, 0], [0.54, 1, 'in'], [1, 0, 'out']]);
+    o.rz = lift * 0.72 - chop * 1.05;
+    o.ry = -lift * 0.36 + chop * 0.44;
+    o.rx = lift * 0.20 - chop * 0.34;
+    o.px = lift * 0.055 - chop * 0.10;
+    o.py = lift * 0.060 - chop * 0.095;
+    o.pz = chop * 0.055;
+    if (t > 0.54) {
+      const age = t - 0.54;
+      const kick = Math.sin(age * 120) * Math.exp(-age * 50);
+      o.rx += kick * 0.030;
+      o.rz += kick * 0.045;
+    }
+  } else if (kind === 'thrust') {
+    // 矛：后拉蓄力 → 直线前刺 → 回抽。全程几乎不转，只有末端一下子把柄放平
+    const pull = kf(t, [[0, 0], [0.30, 1, 'out'], [0.55, 0], [1, 0, 'out']]);
+    const push = kf(t, [[0, 0], [0.30, 0], [0.52, 1, 'in'], [0.62, 1], [1, 0, 'out']]);
+    o.pz = pull * 0.14 - push * 0.32;
+    o.px = push * -0.055;
+    o.py = pull * 0.030 - push * 0.035;
+    o.rx = pull * 0.10 - push * 0.30;
+    o.ry = pull * -0.05 + push * 0.07;
+    o.rz = push * 0.04;
+    if (t > 0.52) {
+      const age = t - 0.52;
+      const kick = Math.sin(age * 150) * Math.exp(-age * 60);
+      o.pz += kick * 0.02;
+      o.rx += kick * 0.02;
+    }
+  } else if (kind === 'bash') {
+    // 盾：先收臂，再整体往前顶一下，盾面始终朝着镜头
+    const rear = kf(t, [[0, 0], [0.30, 1, 'out'], [1, 0, 'out']]);
+    const hit = kf(t, [[0, 0], [0.30, 0], [0.52, 1, 'in'], [1, 0, 'out']]);
+    o.pz = rear * 0.08 - hit * 0.20;
+    o.px = -hit * 0.05;
+    o.py = rear * 0.02 - hit * 0.03;
+    o.rx = rear * 0.12 - hit * 0.26;
+    o.rz = hit * 0.10;
+  } else if (kind === 'eat') {
+    // 食物：抬到嘴边 → 咬一口 → 嚼两下 → 放回。整段不停回勾，看起来是真在吃
+    const up = kf(t, [[0, 0], [0.22, 1, 'out'], [0.80, 1], [1, 0, 'in']]);
+    o.rx = up * 0.58;
+    o.rz = up * 0.12;
+    o.px = -up * 0.16;
+    o.py = up * 0.13;
+    o.pz = -up * 0.10;
+    // 咬与嚼：0.30 咬一下，之后小幅高频咀嚼
+    if (t > 0.28) {
+      const bite = kf(t, [[0.28, 0], [0.36, 1, 'in'], [0.48, 0]]);
+      o.rx += bite * 0.16;
+      o.py -= bite * 0.03;
+      o.pz += bite * 0.03;
+    }
+    if (t > 0.42) {
+      const chew = Math.sin((t - 0.42) * 34) * 0.016 * up * Math.min(1, (t - 0.42) * 6);
+      o.rx += chew;
+      o.py += chew * 1.2;
+    }
+  }
+
+  return o;
+}
+
 // 不同手持物的基础前倾角：工具柄朝前伸（相机 -z），柄尾收向手；盾平持正对镜头。
 const TILT = {
   pickaxe: -0.74,
@@ -421,13 +519,12 @@ function buildArm() {
   return g;
 }
 
-// 手持物：挂在相机右下，切换物品时替换模型，左键触发挥砍动画。
+// 手持物：挂在相机右下，切换物品时替换模型，每件工具按自己的动作曲线出手。
 export function createHeld(camera) {
   const holder = new THREE.Group();
   holder.position.set(0.40, -0.30, -0.55);
   camera.add(holder);
 
-  // grip 承载基础前倾姿态；手臂与工具都挂在 grip 下，保证手握柄不脱节。
   const grip = new THREE.Group();
   holder.add(grip);
 
@@ -435,13 +532,17 @@ export function createHeld(camera) {
   grip.add(arm);
 
   let current = null;
-  let swingT = -1;      // -1 表示未挥砍，0..1 为挥砍进度
+  let currentModel = null;
+  let actionT = -1;          // -1 表示没在动作，0..1 是进度
+  let actionKind = 'chop';
+  let actionDur = 0.55;
   let idleTime = 0;
   let walkPhase = 0;
   let moveBlend = 0;
 
   function setItem(item) {
     if (current) { grip.remove(current); current = null; }
+    currentModel = item ? item.model : null;
     if (!item) return;
     current = buildModel(item.model);
     current.position.y = item.model === 'shield' || item.model === 'food' || item.model === 'berry' ? 0.06 : 0.01;
@@ -453,11 +554,19 @@ export function createHeld(camera) {
     grip.add(current);
   }
 
-  function triggerSwing() {
-    swingT = 0;
+  // 按物品型号出手；食物/浆果走吃，矛走刺，斧走抡，镐走劈，盾走顶
+  function triggerAction(model) {
+    const spec = ACTIONS[model] || ACTIONS[currentModel] || ACTIONS.default;
+    if (spec.kind === 'none') return;
+    actionKind = spec.kind;
+    actionDur = spec.dur;
+    actionT = 0;
   }
 
-  // moving：是否按移动键；running：是否奔跑。待机做呼吸浮动，移动叠加步伐左右/上下摆动。
+  function triggerSwing() {
+    triggerAction(currentModel);
+  }
+
   function update(dt, moving = false, running = false) {
     idleTime += dt;
 
@@ -466,7 +575,7 @@ export function createHeld(camera) {
 
     walkPhase += dt * (running ? 11 : 7);
 
-    // 待机呼吸与步伐：作为基础姿态，挥砍叠在它上面，走动时出手也不会僵住
+    // 待机呼吸与步伐：作为基础姿态，动作叠在它上面，走动时出手也不会僵住
     const breathY = Math.sin(idleTime * 1.6) * 0.008;
     const breathRz = Math.sin(idleTime * 0.8) * 0.012;
     const walkX = Math.sin(walkPhase) * 0.028;
@@ -481,36 +590,21 @@ export function createHeld(camera) {
     let ry = 0;
     let rz = breathRz + walkRz * moveBlend;
 
-    // 挥砍 0.55s，四段：抬镐蓄力（缓出）/ 加速下劈（缓入，后段最快）/
-    // 触面顿挫（高频抖动衰减）/ 缓入归位。抬和劈分开两条曲线，手才不会“平平地划过”。
-    if (swingT >= 0) {
-      swingT = Math.min(1, swingT + dt / 0.55);
-      const t = swingT;
-      const lift = kf(t, [[0, 0], [0.26, 1, 'out'], [0.62, 1], [1, 0, 'out']]);
-      const chop = kf(t, [[0, 0], [0.26, 0], [0.52, 1, 'in'], [1, 0, 'out']]);
-
-      rx += lift * 0.42 - chop * 1.02;   // 先上抬 24°，再劈到前下方 58°
-      rz += chop * 0.16 - lift * 0.05;   // 抬起时外翻一点，落下时向内抡
-      ry += chop * 0.10;                 // 落点向准星收
-      px += lift * 0.030 - chop * 0.055;
-      py += lift * 0.035 - chop * 0.115;
-      pz += -lift * 0.020 + chop * 0.110; // 劈下时把工具朝准星方向送出去
-
-      // 触面反震：从 0.52 起一个衰减的高频抖动，像钢件咬进木头/石头
-      if (t > 0.52) {
-        const age = t - 0.52;
-        const kick = Math.sin(age * 130) * Math.exp(-age * 55);
-        rx += kick * 0.045;
-        rz += kick * 0.020;
-        py += kick * 0.020;
-      }
-
-      if (swingT >= 1) swingT = -1;
+    if (actionT >= 0) {
+      actionT = Math.min(1, actionT + dt / actionDur);
+      const o = actionOffsets(actionKind, actionT);
+      px += o.px;
+      py += o.py;
+      pz += o.pz;
+      rx += o.rx;
+      ry += o.ry;
+      rz += o.rz;
+      if (actionT >= 1) actionT = -1;
     }
 
     holder.position.set(px, py, pz);
     holder.rotation.set(rx, ry, rz);
   }
 
-  return { setItem, triggerSwing, update, _holder: holder };
+  return { setItem, triggerSwing, triggerAction, update, _holder: holder };
 }
