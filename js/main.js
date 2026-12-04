@@ -277,7 +277,7 @@ function resolveCollisions() {
       if (m === pushLeft) player.x = c.x - hw - PLAYER_RADIUS;
       else if (m === pushRight) player.x = c.x + hw + PLAYER_RADIUS;
       else if (m === pushDown) player.z = c.z - hd - PLAYER_RADIUS;
-      else player.z = c.z - hd - PLAYER_RADIUS;
+      else player.z = c.z + hd + PLAYER_RADIUS;
     }
   }
 }
