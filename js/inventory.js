@@ -2,8 +2,8 @@
 // 左键整堆拿起/放下，右键分半/只放一个，Shift+左键在两区之间快速转移，双击收同类，
 // 数字键 1-9 把手上这堆放进快捷栏对应格；关闭面板时手上的物品自动归位。
 // 木材/石头总数不再单独记账，而是每次由槽位反算，HUD 与格子永远一致。
-import { ICONS } from './icons.js?v=37';
-import { ITEM_META } from './items.js?v=37';
+import { ICONS } from './icons.js?v=38';
+import { ITEM_META } from './items.js?v=38';
 
 // 单格最大堆叠：资源、食物、材料都能堆；工具也能放进同一格，只是数量通常为 1
 const MAX_STACK = 64;
@@ -51,6 +51,8 @@ export function createInventory({ hotbar } = {}) {
   // ---------- 配方 ----------
   const RECIPES = [
     // —— 随身合成 ——
+    { out: 'club', station: 'hand', cost: { wood: 2 } },
+    { out: 'knife', station: 'hand', cost: { wood: 1, stone: 1 } },
     { out: 'spear', station: 'hand', cost: { wood: 2 } },
     { out: 'stoneSpear', station: 'hand', cost: { wood: 1, stone: 3 } },
     { out: 'axe', station: 'hand', cost: { wood: 1, stone: 2 } },
@@ -62,6 +64,9 @@ export function createInventory({ hotbar } = {}) {
     { out: 'torch', station: 'hand', cost: { wood: 2, stone: 1 } },
     { out: 'workbench', station: 'hand', cost: { wood: 4 } },
     // —— 工作台合成 ——
+    { out: 'machete', station: 'workbench', cost: { wood: 2, stone: 3 } },
+    { out: 'sledge', station: 'workbench', cost: { wood: 3, stone: 6 } },
+    { out: 'lantern', station: 'workbench', cost: { wood: 3, stone: 2 } },
     { out: 'sword', station: 'workbench', cost: { wood: 2, stone: 4 } },
     { out: 'steelAxe', station: 'workbench', cost: { wood: 2, stone: 4 } },
     { out: 'steelPick', station: 'workbench', cost: { wood: 2, stone: 4 } },
