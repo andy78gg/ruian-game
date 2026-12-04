@@ -11,8 +11,8 @@ import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
 import { createHotbar } from './hotbar.js?v=27';
-// v34：每件工具独立动作（镐劈/斧抡/矛刺/盾顶/食物啃）
-import { createHeld } from './held.js?v=34';
+// v36：斧与镐同一套下劈，盾改实心木盘，镐头重做
+import { createHeld } from './held.js?v=36';
 // v35：背包重做（光标持有堆 / 分半 / 快速转移 / 整理）
 import { createInventory } from './inventory.js?v=35';
 import { createGather } from './gather.js?v=27';
