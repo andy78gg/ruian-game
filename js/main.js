@@ -10,7 +10,8 @@ import { buildWater } from './water.js?v=29';
 import { buildFlowers } from './flowers.js?v=27';
 import { createDayNight } from './daynight.js?v=27';
 import { createSurvival } from './survival.js?v=27';
-import { createHotbar } from './hotbar.js?v=27';
+// v38：快捷栏同步引用新的物品表与图标
+import { createHotbar } from './hotbar.js?v=38';
 // v38：木棒/匕首/砍刀/大锤/灯笼，工具模型与动作各自独立，火把与灯笼都有照明
 import { createHeld } from './held.js?v=38';
 // v38：配方再扩 5 条（木棒/匕首随身，砍刀/大锤/灯笼工作台）
