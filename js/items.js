@@ -1,6 +1,7 @@
 // 物品定义：icon 为回退文本，model 对应手持模型类型，stackable 可堆叠。
 // count 仅作为初始数量模板；实际持有数量分布在快捷栏槽位 / 背包槽位中。
 export const ITEMS = [
+  // —— 初始携带 ——
   { id: 'pickaxe',    name: '镐',     icon: '⛏', model: 'pickaxe',  count: 1 },
   { id: 'axe',       name: '斧',     icon: '🪓', model: 'axe',      count: 1 },
   { id: 'spear',     name: '矛',     icon: '🗡', model: 'spear',    count: 1 },
@@ -8,12 +9,17 @@ export const ITEMS = [
   { id: 'berry',     name: '浆果',   icon: '🍓', model: 'berry',    count: 3, stackable: true },
   { id: 'shield',    name: '盾',     icon: '🛡', model: 'shield',   count: 16 },
   { id: 'stoneSpear',name: '石矛',   icon: '🔱', model: 'spear',    count: 6 },
-  // —— 以下为合成产物（初始不持有，合成后入栏） ——
+  // —— 随身合成 ——
+  { id: 'stoneAxe',  name: '石斧',   icon: '🪓', model: 'stoneAxe', count: 0 },
+  { id: 'sickle',    name: '镰刀',   icon: '🌾', model: 'sickle',   count: 0 },
+  { id: 'hammer',    name: '锤子',   icon: '🔨', model: 'hammer',   count: 0 },
   { id: 'torch',     name: '火把',   icon: '🔥', model: 'torch',    count: 0 },
   { id: 'workbench', name: '工作台', icon: '🛠', model: 'workbench', count: 0 },
-  { id: 'sword',     name: '铁剑',   icon: '⚔', model: 'spear',    count: 0 },
+  // —— 工作台合成 ——
+  { id: 'sword',     name: '铁剑',   icon: '⚔', model: 'sword',    count: 0 },
   { id: 'steelAxe',  name: '钢斧',   icon: '⚒', model: 'steelAxe', count: 0 },
-  { id: 'steelPick', name: '钢镐',   icon: '🔨', model: 'pickaxe',  count: 0 },
+  { id: 'steelPick', name: '钢镐',   icon: '⛏', model: 'steelPick',count: 0 },
+  { id: 'steelSpear',name: '钢矛',   icon: '🗡', model: 'steelSpear', count: 0 },
   { id: 'bed',       name: '木床',   icon: '🛏', model: 'shield',   count: 0 },
   { id: 'chest',     name: '储物箱', icon: '📦', model: 'shield',   count: 0 },
 ];
