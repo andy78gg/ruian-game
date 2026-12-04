@@ -3,6 +3,15 @@ import * as THREE from 'three';
 const REACH = 2.2; // 采集距离（贴近目标才可交互）
 const REACH2 = REACH * REACH; // 距离平方，避免开方
 const YIELD = { wood: 2, stone: 2 };
+// 工具能力表：能采什么 + 一次打掉多少耐久（树 3 血 / 石头 4 血）
+const TOOLS = {
+  axe: { wood: 1 },
+  stoneAxe: { wood: 2 },
+  steelAxe: { wood: 3 },
+  pickaxe: { stone: 1 },
+  steelPick: { stone: 2 },
+  sickle: { berry: 2 },   // 数值即一次割下的浆果数量
+};
 
 // 采集判定：从相机中心射线命中树/石头/浆果灌木，校验工具，累计伤害，破坏后掉落资源。
 export function createGather({ camera, trees, rocks, berries, inventory, hotbar, onTip, particles, onSound }) {
@@ -10,18 +19,25 @@ export function createGather({ camera, trees, rocks, berries, inventory, hotbar,
   const box = new THREE.Box3();
   const center = new THREE.Vector2(0, 0);
 
-  function damage(target, resource) {
-    target.hp -= 1;
+  function damage(target, resource, amount) {
+    target.hp -= amount;
     if (target.hp <= 0) {
       target.alive = false;
       target.group.removeFromParent();
       inventory.add(resource, YIELD[resource]);
       onTip(resource === 'wood' ? `获得木材 +${YIELD.wood}` : `获得石头 +${YIELD.stone}`);
+    } else {
+      onTip(`${resource === 'wood' ? '树木' : '岩石'}还剩 ${target.hp} 点耐久`);
     }
+  }
+
+  function toolOf(item) {
+    return item ? TOOLS[item.id] : null;
   }
 
   function tryHit() {
     const item = hotbar.getItem(hotbar.state.selected);
+    const tool = toolOf(item);
     ray.setFromCamera(center, camera);
     ray.far = REACH;
 
@@ -49,50 +65,53 @@ export function createGather({ camera, trees, rocks, berries, inventory, hotbar,
     const { resource, obj } = hits[0];
 
     if (resource === 'wood') {
-      if (!item || item.id !== 'axe') {
-        onTip('砍树需要斧头');
+      if (!tool || !tool.wood) {
+        onTip('砍树需要斧头（斧 / 石斧 / 钢斧）');
         return;
       }
       const p = obj.group.position.clone();
       p.y += 1.0;
-      particles.burst(p, { color: 0x9c6b3f, count: 8, size: 0.04, speed: 1.4, gravity: 7, life: 0.5 });
-      const broke = obj.hp <= 1;
-      damage(obj, 'wood');
+      const power = tool.wood;
+      particles.burst(p, { color: 0x9c6b3f, count: 6 + power * 3, size: 0.04, speed: 1.4, gravity: 7, life: 0.5 });
+      const broke = obj.hp <= power;
+      damage(obj, 'wood', power);
       if (onSound) onSound(broke ? 'pickup' : 'chop');
       return;
     }
 
     if (resource === 'stone') {
-      if (!item || item.id !== 'pickaxe') {
-        onTip('挖矿需要镐');
+      if (!tool || !tool.stone) {
+        onTip('挖矿需要镐（镐 / 钢镐）');
         return;
       }
       const p = obj.group.position.clone();
       p.y += 0.4;
-      particles.burst(p, { color: 0x9a9a9a, count: 8, size: 0.05, speed: 1.8, gravity: 9, life: 0.55 });
-      const broke = obj.hp <= 1;
-      damage(obj, 'stone');
+      const power = tool.stone;
+      particles.burst(p, { color: 0x9a9a9a, count: 6 + power * 3, size: 0.05, speed: 1.8, gravity: 9, life: 0.55 });
+      const broke = obj.hp <= power;
+      damage(obj, 'stone', power);
       if (onSound) onSound(broke ? 'pickup' : 'chop');
       return;
     }
 
-    // 浆果灌木
+    // 浆果灌木：镰刀一次割 2 颗，徒手/其他工具 1 颗
     if (obj.berries <= 0) {
       onTip('浆果还没长出来');
       return;
     }
-    berries.pick(obj);
+    const amount = Math.min(obj.berries, (tool && tool.berry) ? tool.berry : 1);
+    for (let i = 0; i < amount; i++) berries.pick(obj);
     const p = obj.group.position.clone();
     p.y += 0.5;
     particles.burst(p, { color: 0x4c8a3a, count: 4, size: 0.035, speed: 1.2, gravity: 6, life: 0.45 });
-    particles.burst(p, { color: 0xc23b3e, count: 3, size: 0.04, speed: 1.4, gravity: 7, life: 0.5 });
+    particles.burst(p, { color: 0xc23b3e, count: 3 * amount, size: 0.04, speed: 1.4, gravity: 7, life: 0.5 });
     const food = hotbar.findSlot((i) => i.model === 'food' || i.model === 'berry');
     if (food) {
-      food.count += 1;
+      food.count += amount;
       hotbar.refresh();
     }
     if (onSound) onSound('pickup');
-    onTip('采到浆果 +1');
+    onTip(`采到浆果 +${amount}${tool && tool.berry ? '（镰刀一次两把）' : ''}`);
   }
 
   return { tryHit };
