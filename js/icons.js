@@ -30,10 +30,24 @@ export const ICONS = {
     <path d="M18.5 7.5 Q19.6 10 18.5 12.5 L17.4 11.6 Q18.2 10 17.4 8.4 Z" fill="#d4dbe2"/>
     <path d="M12 6.5 L13.4 6.8 L13.4 11.2 L12 11.5 Z" fill="#8a929a"/>`),
 
+  stoneAxe: wrap(`
+    <rect x="10.8" y="5" width="2.2" height="16" rx="1" fill="#8a5a33"/>
+    <path d="M12 7 Q15.2 6 18.2 7.6 Q19.3 10 18.2 12.6 Q15.2 14 12 11.6 Z" fill="#8d8d8d"/>
+    <path d="M12 7 L10.8 7.6 L10.8 11 L12 11.6 Z" fill="#6e6e6e"/>
+    <path d="M12 7 Q14.8 6.2 17 7.2 L16 9.8 Q14 8.6 12 8.6 Z" fill="#a5a5a5"/>
+    <line x1="11.4" y1="7.6" x2="12.6" y2="11.2" stroke="#6d5734" stroke-width="0.9"/>
+    <line x1="13.4" y1="7.2" x2="14.6" y2="10.8" stroke="#6d5734" stroke-width="0.9"/>`),
+
   spear: wrap(`
     <rect x="11.2" y="6" width="1.8" height="15" rx="0.8" fill="#8a5a33"/>
     <path d="M12 2 L14.5 6.5 L12 8 L9.5 6.5 Z" fill="#8d8d8d"/>
     <path d="M12 2 L13.2 6 L12 7 L10.8 6 Z" fill="#a9a9a9"/>`),
+
+  steelSpear: wrap(`
+    <rect x="11.2" y="7" width="1.8" height="14" rx="0.8" fill="#6b4426"/>
+    <path d="M12 1.6 L14.2 5.2 L13.6 9.6 L12 11 L10.4 9.6 L9.8 5.2 Z" fill="#d4dbe2"/>
+    <path d="M12 1.6 L13 5.2 L12.6 9.4 L12 11 Z" fill="#eef2f5"/>
+    <rect x="10.4" y="9.4" width="3.2" height="1.4" rx="0.4" fill="#b8c0c8"/>`),
 
   corn: wrap(`
     <ellipse cx="12" cy="12" rx="3.2" ry="6" fill="#e8b339"/>
@@ -62,6 +76,20 @@ export const ICONS = {
     <rect x="11.2" y="6" width="1.8" height="15" rx="0.8" fill="#6b4426"/>
     <path d="M12 2 L14.8 6.5 L12 8.5 L9.2 6.5 Z" fill="#6e6e6e"/>
     <path d="M12 2 L13.4 6 L12 7.2 L10.6 6 Z" fill="#8d8d8d"/>`),
+
+  sickle: wrap(`
+    <path d="M12 3.2 Q20 5.4 19.6 13 Q19.4 17.6 15 18.6" stroke="#8d8d8d" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+    <path d="M12 3.2 Q18 5.6 17.8 12" stroke="#a9a9a9" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+    <rect x="7.6" y="17.4" width="9.6" height="2.2" rx="1" fill="#8a5a33"/>
+    <rect x="11" y="14.6" width="2" height="4" fill="#6b4426"/>
+    <line x1="9" y1="18.5" x2="15" y2="18.5" stroke="#6d5734" stroke-width="0.6"/>`),
+
+  hammer: wrap(`
+    <rect x="11" y="7" width="2.2" height="14" rx="1" fill="#8a5a33"/>
+    <rect x="5.4" y="4.2" width="13.2" height="4.4" rx="0.8" fill="#b8c0c8"/>
+    <rect x="5.4" y="4.2" width="3.2" height="4.4" rx="0.6" fill="#7a828a"/>
+    <rect x="15.6" y="4.6" width="3" height="4" rx="0.4" fill="#d4dbe2"/>
+    <rect x="10.2" y="8.2" width="3.6" height="1.6" rx="0.5" fill="#7a828a"/>`),
 
   torch: wrap(`
     <rect x="10.8" y="11" width="2.4" height="9" rx="1" fill="#8a5a33"/>
