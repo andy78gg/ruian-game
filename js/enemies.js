@@ -23,8 +23,9 @@ const WAVE_TARGET = 3;       // 夜晚同时存活上限
 const WAVE_INTERVAL = 8;     // 补怪间隔（秒）
 const STRUCTURE_RANGE = 1.3; // 敌人可拆墙/门的距离
 const STRUCTURE_DAMAGE = 1;  // 每次拆构件的耐久伤害
-// 武器伤害分级：敌人 5 血。斧/石斧/石矛/锤子 2，钢系与铁剑 3，镐和镰刀 1
+// 武器伤害分级：敌人 5 血。木棒/镐/镰刀 1，匕首/砍刀/斧/石斧/锤子/石矛 2，钢系与铁剑 3，大锤 4
 const DAMAGE_BY_TOOL = {
+  club: 1, knife: 2, machete: 2, sledge: 4,
   axe: 2, stoneAxe: 2, hammer: 2,
   spear: 2, stoneSpear: 2,
   steelAxe: 3, steelSpear: 3, sword: 3,
