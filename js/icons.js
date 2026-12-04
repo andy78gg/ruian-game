@@ -38,6 +38,31 @@ export const ICONS = {
     <line x1="11.4" y1="7.6" x2="12.6" y2="11.2" stroke="#6d5734" stroke-width="0.9"/>
     <line x1="13.4" y1="7.2" x2="14.6" y2="10.8" stroke="#6d5734" stroke-width="0.9"/>`),
 
+  club: wrap(`
+    <rect x="10.9" y="9" width="2.4" height="11" rx="1" fill="#8a5a33"/>
+    <path d="M12 2.6 Q16.4 3.2 17 7.4 Q17.4 11 12 11.4 Q6.6 11 7 7.4 Q7.6 3.2 12 2.6 Z" fill="#8a5a33"/>
+    <path d="M12 3.4 Q15.6 3.9 16 7.4 Q16.2 10 12 10.4 Z" fill="#a06b3f"/>
+    <line x1="9.2" y1="9.6" x2="14.8" y2="9.6" stroke="#6d5734" stroke-width="0.9"/>`),
+
+  knife: wrap(`
+    <rect x="11" y="13" width="2" height="6" rx="0.8" fill="#6b4426"/>
+    <rect x="10.4" y="12.4" width="3.2" height="1.2" rx="0.4" fill="#7a828a"/>
+    <path d="M12 2.2 L13.5 5 L13.5 11.8 L12 12.6 L10.5 11.8 L10.5 5 Z" fill="#d4dbe2"/>
+    <path d="M12 2.2 L12.8 5 L12.8 11.9 L12 12.6 Z" fill="#eef2f5"/>`),
+
+  machete: wrap(`
+    <rect x="4.4" y="13.6" width="7.6" height="2.4" rx="1" fill="#8a5a33"/>
+    <path d="M11 12.4 Q15.4 10.6 19.6 7.4 L20.6 9.4 Q16.6 13.6 12.2 14.6 Z" fill="#c3ccd4"/>
+    <path d="M11 12.4 Q15.2 10.8 19.4 7.6 L20.2 8.6 L12.4 13.6 Z" fill="#e6edf3"/>
+    <rect x="10.2" y="12.2" width="2.2" height="2.6" rx="0.5" fill="#7a828a"/>`),
+
+  sledge: wrap(`
+    <rect x="11" y="7" width="2.4" height="14" rx="1" fill="#8a5a33"/>
+    <rect x="4.4" y="3.6" width="15.2" height="5" rx="0.8" fill="#a8b0ba"/>
+    <rect x="4.4" y="3.6" width="3.6" height="5" rx="0.6" fill="#7a828a"/>
+    <rect x="16" y="3.6" width="3.6" height="5" rx="0.6" fill="#7a828a"/>
+    <rect x="10.2" y="8.2" width="3.6" height="1.6" rx="0.4" fill="#7a828a"/>`),
+
   spear: wrap(`
     <rect x="11.2" y="6" width="1.8" height="15" rx="0.8" fill="#8a5a33"/>
     <path d="M12 2 L14.5 6.5 L12 8 L9.5 6.5 Z" fill="#8d8d8d"/>
@@ -90,6 +115,15 @@ export const ICONS = {
     <rect x="5.4" y="4.2" width="3.2" height="4.4" rx="0.6" fill="#7a828a"/>
     <rect x="15.6" y="4.6" width="3" height="4" rx="0.4" fill="#d4dbe2"/>
     <rect x="10.2" y="8.2" width="3.6" height="1.6" rx="0.5" fill="#7a828a"/>`),
+
+  lantern: wrap(`
+    <path d="M12 2.4 Q14 2.4 14 4.2 L14 5.2 L10 5.2 L10 4.2 Q10 2.4 12 2.4 Z" fill="#7a828a"/>
+    <rect x="6.6" y="5.2" width="10.8" height="2" rx="0.6" fill="#b8c0c8"/>
+    <rect x="7.8" y="7.2" width="8.4" height="10.4" rx="1" fill="#ffd98a"/>
+    <rect x="7.8" y="7.2" width="8.4" height="10.4" rx="1" stroke="#8a5a33" stroke-width="1.2"/>
+    <line x1="12" y1="7.4" x2="12" y2="17" stroke="#8a5a33" stroke-width="1"/>
+    <rect x="6.4" y="17.6" width="11.2" height="2.2" rx="0.6" fill="#6b4426"/>
+    <circle cx="12" cy="12.4" r="2" fill="#fff6d0"/>`),
 
   torch: wrap(`
     <rect x="10.8" y="11" width="2.4" height="9" rx="1" fill="#8a5a33"/>
