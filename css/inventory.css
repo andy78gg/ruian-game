@@ -1,146 +1,229 @@
-/* 背包界面 v36：深色木石框、立体方格、金色强调
-   叠在 style.css 的基座上，只覆盖背包相关样式 */
+/* 背包界面 v39：按《我的世界》原版 GUI 的灰白色板重绘，并修好两个问题：
+   ① 制作页配方超过面板高度被裁掉——现在面板定高、内容区可滚动；
+   ② 之前 .cursor-stack / .inv-tooltip 没写 position，跟手与浮窗实际不生效。 */
 
-/* ---------- 面板本体 ---------- */
+:root {
+  --mc-panel: #c6c6c6;      /* 面板底色 */
+  --mc-panel-dark: #a8a8a8; /* 分隔与轨道 */
+  --mc-slot: #8b8b8b;       /* 槽位底色 */
+  --mc-bevel-dark: #373737; /* 凹槽上左 */
+  --mc-bevel-light: #ffffff;/* 凹槽下右 */
+  --mc-outline: #000000;
+  --mc-shadow: #555555;
+  --mc-text: #404040;       /* 原版 GUI 文字 */
+  --mc-text-dim: #6f6f6f;
+  --mc-btn: #8b8b8b;
+  --mc-btn-hover: #8b8bc6;  /* 原版按钮悬停蓝紫 */
+  --mc-btn-text: #e0e0e0;
+  --mc-btn-text-hover: #ffffa0;
+  --mc-red: #ff5555;
+}
+
+/* ---------- 面板本体：黑框 + 左上高光 + 右下阴影 ---------- */
 #inventory-panel {
-  width: 456px;
+  display: flex;
+  flex-direction: column;
+  width: 474px;
   max-width: 94vw;
-  padding: 18px 18px 14px;
-  background:
-    radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0) 60%),
-    linear-gradient(#37302a 0%, #2a241e 55%, #211c17 100%);
-  border: 3px solid #12100c;
-  border-radius: 3px;
+  max-height: min(86vh, 760px);
+  padding: 10px 12px 12px;
+  background: var(--mc-panel);
+  border: 2px solid var(--mc-outline);
+  border-radius: 0;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.10),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 0 0 1px rgba(80, 65, 45, 0.55),
-    0 18px 44px rgba(0, 0, 0, 0.62);
+    inset 2px 2px 0 var(--mc-bevel-light),
+    inset -2px -2px 0 var(--mc-shadow),
+    0 12px 34px rgba(0, 0, 0, 0.55);
+  color: var(--mc-text);
+  overflow: hidden;
 }
 
 .inv-title {
+  flex: none;
   font-size: 15px;
   font-weight: 700;
-  letter-spacing: 2px;
-  color: #f2e6cf;
-  margin-bottom: 12px;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+  letter-spacing: 1.5px;
+  color: var(--mc-text);
+  margin: 2px 0 10px;
 }
 
 .inv-hint {
   font-size: 11px;
   font-weight: 400;
-  letter-spacing: 0.5px;
-  color: rgba(255, 255, 255, 0.45);
+  letter-spacing: 0;
+  color: var(--mc-text-dim);
   margin-left: 8px;
 }
 
-/* ---------- 标签页：像两块凸起的石板 ---------- */
+/* ---------- 标签页：两个原版按钮，选中的更亮并压深文字 ---------- */
 .inv-tabs {
-  gap: 8px;
-  margin-bottom: 14px;
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
 .inv-tab {
-  padding: 9px 0;
-  background: linear-gradient(#4a433b, #37312a);
-  border: 1px solid #15120e;
-  border-radius: 2px;
-  color: #d9cbb4;
+  flex: 1;
+  padding: 7px 0;
+  background: var(--mc-btn);
+  border: 2px solid var(--mc-outline);
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 var(--mc-bevel-light), inset -2px -2px 0 #505050;
+  color: var(--mc-btn-text);
   font-size: 13px;
+  font-weight: 700;
   letter-spacing: 2px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
-  transition: background 0.15s ease, color 0.15s ease;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
 }
 
 .inv-tab:hover:not(.active) {
-  background: linear-gradient(#544c43, #3d3630);
-  color: #f0e6d2;
+  background: var(--mc-btn-hover);
+  color: var(--mc-btn-text-hover);
 }
 
 .inv-tab.active {
-  background: linear-gradient(#f0d28c, #d3ac5b);
-  border-color: #6d5116;
-  color: #2a2114;
-  font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  background: #d8d8d8;
+  color: #202020;
+  box-shadow: inset 2px 2px 0 var(--mc-bevel-light), inset -2px -2px 0 #6f6f6f;
 }
 
-/* ---------- 顶部状态条 ---------- */
+/* ---------- 内容区：定高 + 纵向滚动（背包 / 制作共用） ---------- */
+.inv-pane {
+  display: none;
+}
+
+.inv-pane.active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mc-panel) var(--mc-panel-dark);
+}
+
+.inv-pane::-webkit-scrollbar {
+  width: 12px;
+}
+.inv-pane::-webkit-scrollbar-track {
+  background: var(--mc-panel-dark);
+  border-left: 1px solid #7a7a7a;
+}
+.inv-pane::-webkit-scrollbar-thumb {
+  background: var(--mc-panel);
+  border: 1px solid #000000;
+  box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #8b8b8b;
+}
+.inv-pane::-webkit-scrollbar-thumb:hover {
+  background: #dedede;
+}
+
+/* ---------- 顶部状态条（滚动时吸顶） ---------- */
 .inv-bar {
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -2px 8px;
+  padding: 2px 2px 7px;
+  background: var(--mc-panel);
+  border-bottom: 1px solid var(--mc-panel-dark);
 }
 
 .inv-stat {
   font-size: 11.5px;
-  color: #bfae90;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.5px;
+  color: #4a4a4a;
 }
 
 .inv-btn {
-  padding: 5px 14px;
-  background: linear-gradient(#5a5148, #40382f);
-  border: 1px solid #15120e;
-  border-radius: 2px;
-  color: #e8dcc4;
+  margin-left: auto;
+  padding: 4px 12px;
+  background: var(--mc-btn);
+  border: 2px solid var(--mc-outline);
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 var(--mc-bevel-light), inset -2px -2px 0 #505050;
+  color: var(--mc-btn-text);
   font-size: 12px;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   font-family: inherit;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 rgba(0, 0, 0, 0.35);
 }
 
-.inv-btn:hover { background: linear-gradient(#6a6054, #4c4339); }
-.inv-btn:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5); }
+.inv-btn:hover {
+  background: var(--mc-btn-hover);
+  color: var(--mc-btn-text-hover);
+}
+.inv-btn:active {
+  box-shadow: inset 2px 2px 0 #505050, inset -2px -2px 0 var(--mc-bevel-light);
+}
 
 /* ---------- 小标题 ---------- */
 .mc-section {
-  font-size: 10.5px;
-  color: #a8987a;
-  letter-spacing: 2.5px;
-  margin: 14px 0 8px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--mc-text);
+  margin: 8px 2px 6px;
+  padding: 0;
+  border: none;
 }
 
 .mc-group {
-  font-size: 11.5px;
-  color: #decdae;
-  letter-spacing: 2px;
-  margin: 16px 0 8px;
-  padding-left: 8px;
-  border-left: 3px solid #c7a55f;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--mc-text);
+  margin: 10px 0 6px;
+  padding: 4px 7px;
+  background: #b4b4b4;
+  border: 1px solid #9a9a9a;
+  border-left: 3px solid #707070;
 }
+
 .mc-group.locked {
-  color: #867d6d;
-  border-left-color: #564d43;
+  color: #7a7a7a;
+  background: #bdbdbd;
+  border-color: #a8a8a8;
+  border-left-color: #9a9a9a;
 }
 
-/* ---------- 格子：凹下去的坑与凸出的方块 ---------- */
+/* ---------- 格子：一整块凹进的 #8b8b8b 底板 ---------- */
 .mc-grid {
+  flex: none;
+  display: grid;
   grid-template-columns: repeat(9, 40px);
-  gap: 5px;
+  gap: 0;
   justify-content: center;
-  padding: 7px;
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(0, 0, 0, 0.55);
-  border-radius: 2px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  padding: 2px;
+  background: var(--mc-slot);
+  border: 1px solid var(--mc-outline);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--mc-bevel-dark), inset -1px -1px 0 #c9c9c9;
 }
 
-.inv-stash { row-gap: 5px; }
+.inv-stash {
+  row-gap: 0;
+}
 
 .mc-slot {
   width: 40px;
   height: 40px;
-  background: linear-gradient(#8f8f8f 0%, #7c7c7c 55%, #6a6a6a 100%);
-  border: 1px solid;
-  border-color: #b0b0b0 #3a3a3a #2f2f2f #9a9a9a;
-  border-radius: 1px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 -3px 6px rgba(0, 0, 0, 0.18);
-  transition: transform 0.06s ease, box-shadow 0.12s ease;
+  background: var(--mc-slot);
+  border: none;
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--mc-bevel-dark), inset -1px -1px 0 var(--mc-bevel-light);
+  transition: background 0.08s ease;
 }
 
 .mc-slot.sm {
@@ -154,139 +237,220 @@
 .mc-slot .mc-icon svg {
   width: 86%;
   height: 86%;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
 }
 .mc-slot.sm .mc-icon svg {
   width: 88%;
   height: 88%;
 }
 
+/* 空格与原版一致：同样是凹槽，不分深浅 */
 .mc-slot.empty {
-  background: linear-gradient(#4f4c47 0%, #464340 100%);
-  border-color: #3b3834 #2a2724 #24211e #3f3c37;
-  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.45);
+  background: var(--mc-slot);
+  box-shadow: inset 1px 1px 0 var(--mc-bevel-dark), inset -1px -1px 0 var(--mc-bevel-light);
 }
 
-.mc-slot[data-area] { cursor: pointer; }
+.mc-slot[data-area] {
+  cursor: pointer;
+}
 
 .mc-slot[data-area]:hover {
-  background: linear-gradient(#a6a6a6 0%, #909090 60%, #7d7d7d 100%);
-  border-color: #cfcfcf #474747 #3a3a3a #b6b6b6;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.4);
+  background: #a4a4a4;
+  box-shadow: inset 1px 1px 0 var(--mc-bevel-dark), inset -2px -2px 0 #ffffff;
 }
 
+/* 拖拽落点：白色高亮框 */
 .mc-slot.over {
-  box-shadow:
-    inset 0 0 0 2px #ffd97a,
-    0 0 0 2px rgba(255, 217, 122, 0.35),
-    0 0 12px rgba(255, 200, 80, 0.35);
+  background: #b8b8b8;
+  box-shadow: inset 0 0 0 2px #ffffff, inset 0 0 0 3px #000000;
 }
 
+/* 快捷栏选中：原版那圈白框 */
 .mc-slot.active {
-  background: linear-gradient(#b79a5a, #93783f);
-  border-color: #ffe08a #5d4a1d #4a3a15 #e5c46e;
-  box-shadow: inset 0 0 0 1px rgba(255, 230, 160, 0.35), 0 0 10px rgba(255, 200, 90, 0.3);
+  background: #9a9a9a;
+  box-shadow: inset 0 0 0 2px #ffffff, inset 0 0 0 3px #373737;
 }
 
-.mc-slot.short { opacity: 0.5; }
+/* 材料不够时不再把整格压暗，只让数字变红 */
+.mc-slot.short {
+  opacity: 1;
+}
 
 .mc-count {
-  right: 3px;
-  bottom: 1px;
+  right: 2px;
+  bottom: 0;
   font-size: 11px;
   font-weight: 700;
-  text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  color: #ffffff;
+  text-shadow:
+    2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000,
+    1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
 }
 
 .mc-need {
-  color: #ff7f74 !important;
+  color: var(--mc-red) !important;
 }
 
 /* ---------- 合成行 ---------- */
 .mc-recipe {
-  gap: 7px;
-  padding: 7px 6px;
-  margin: 0 -6px;
-  border-bottom: none;
-  border-radius: 2px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 3px;
+  padding: 4px 5px;
+  background: #bdbdbd;
+  border: 1px solid #a2a2a2;
+  border-radius: 0;
 }
-.mc-recipe:hover { background: rgba(255, 255, 255, 0.04); }
+
+.mc-recipe:hover {
+  background: #c9c9c9;
+  border-color: #909090;
+}
+
+.mc-mats {
+  display: flex;
+  gap: 3px;
+}
+
+.mc-recipe .mc-slot {
+  flex: none;
+}
 
 .mc-arrow {
-  color: #c7a55f;
+  color: #6b6b6b;
   font-size: 14px;
-  opacity: 0.9;
+  opacity: 1;
 }
 
 .mc-amount {
-  margin-left: 4px;
-  margin-right: 4px;
+  margin-left: 2px;
+  margin-right: 2px;
   font-size: 11px;
-  letter-spacing: 0.5px;
-  color: #bfae90;
+  letter-spacing: 0;
+  color: #4a4a4a;
   white-space: nowrap;
 }
-.mc-recipe.locked .mc-amount { color: #7e7565; }
 
+.mc-recipe.locked .mc-amount {
+  color: #7a7a7a;
+}
+
+.mc-recipe.locked .mc-arrow {
+  opacity: 0.5;
+}
+
+/* ---------- 合成按钮：原版按钮，悬停变蓝紫、文字变黄 ---------- */
 .mc-craft {
   margin-left: auto;
-  padding: 6px 12px;
-  background: linear-gradient(#6d7a52, #4c5738);
-  border: 1px solid #1a2012;
-  border-radius: 2px;
-  color: #f0f6e2;
+  min-width: 76px;
+  padding: 4px 10px;
+  background: var(--mc-btn);
+  border: 2px solid var(--mc-outline);
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 var(--mc-bevel-light), inset -2px -2px 0 #505050;
+  color: var(--mc-btn-text);
   font-size: 11.5px;
-  letter-spacing: 1.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
   font-family: inherit;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.3);
-  transition: background 0.12s ease;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
 }
-.mc-craft:hover:not(:disabled) { background: linear-gradient(#829065, #5b683f); }
-.mc-craft:active:not(:disabled) { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45); }
+
+.mc-craft:hover:not(:disabled) {
+  background: var(--mc-btn-hover);
+  color: var(--mc-btn-text-hover);
+}
+
+.mc-craft:active:not(:disabled) {
+  box-shadow: inset 2px 2px 0 #505050, inset -2px -2px 0 var(--mc-bevel-light);
+}
+
 .mc-craft:disabled {
-  background: linear-gradient(#4a4640, #3a3631);
-  color: rgba(255, 255, 255, 0.35);
-  border-color: #1c1915;
+  background: #a4a4a4;
+  color: #8a8a8a;
+  box-shadow: inset 2px 2px 0 #bbbbbb, inset -2px -2px 0 #8f8f8f;
   cursor: not-allowed;
 }
 
-/* ---------- 底部操作说明 ---------- */
+/* ---------- 底部操作说明（吸底） ---------- */
 .inv-hintbar {
-  margin-top: 12px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  font-size: 11px;
-  line-height: 1.75;
-  letter-spacing: 0.3px;
-  color: rgba(240, 230, 210, 0.38);
+  flex: none;
+  position: sticky;
+  bottom: 0;
+  margin: 8px -2px 0;
+  padding: 6px 2px 1px;
+  background: var(--mc-panel);
+  border-top: 1px solid var(--mc-panel-dark);
+  font-size: 10.5px;
+  line-height: 1.7;
+  letter-spacing: 0;
+  color: #5a5a5a;
 }
 
-/* ---------- 光标持有堆 ---------- */
+/* ---------- 光标持有堆：原版就是图标本身跟着指针 ---------- */
 .cursor-stack {
-  width: 44px;
-  height: 44px;
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.6));
+  position: fixed;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0 0 -6px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
 }
-.cursor-stack .mc-icon svg { width: 36px; height: 36px; }
-.cursor-stack .mc-icon { font-size: 28px; }
+
+.cursor-stack .mc-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 26px;
+}
+
+.cursor-stack .mc-icon svg {
+  width: 34px;
+  height: 34px;
+}
+
 .cursor-stack .mc-count {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
   font-size: 12px;
   font-weight: 700;
-  right: 0;
-  bottom: 0;
 }
 
-/* ---------- 悬停提示 ---------- */
+/* ---------- 悬停提示：原版紫框黑底 ---------- */
 .inv-tooltip {
-  max-width: 220px;
-  padding: 6px 10px;
-  background: rgba(14, 12, 9, 0.96);
-  border: 1px solid #6f5c3c;
-  border-radius: 2px;
-  color: #f2e6cf;
+  position: fixed;
+  z-index: 41;
+  display: none;
+  max-width: 230px;
+  padding: 5px 8px;
+  background: #100010;
+  border: 2px solid #28007f;
+  border-radius: 0;
+  color: #ffffff;
   font-size: 12px;
-  line-height: 1.55;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 6px 16px rgba(0, 0, 0, 0.55);
+  line-height: 1.5;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px #100010, 0 6px 16px rgba(0, 0, 0, 0.55);
 }
-.inv-tooltip .tt-name { font-weight: 700; letter-spacing: 0.5px; }
-.inv-tooltip .tt-sub { color: #a08f74; font-size: 11px; margin-top: 2px; }
+
+.inv-tooltip .tt-name {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+}
+
+.inv-tooltip .tt-sub {
+  color: #a0a0a0;
+  font-size: 11px;
+  margin-top: 2px;
+}
